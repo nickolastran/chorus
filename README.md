@@ -23,19 +23,28 @@ list can never disagree.
 **Social** — follow people, like and comment on reviews, and read either a
 global feed or a following-only one.
 
-**Profiles** — editable bio and display name, a curated Top 5 Albums grid, and
-a library view of everything you've logged grouped by month.
+**Profiles** — editable bio and display name, and a Top 5 as the headline.
+
+**Library** — your diary as a shelf. Each month is a row of spines, thicker for
+longer albums; pulling one out parts the row and uncovers its cover, rating and
+date. There is a plain grid view too (`?view=grid`).
+
+**Chorus line** — every rating of an album drawn as one thin line, in ten
+columns from half a star to five. Yours drops in when you rate.
 
 **Discover** — new releases and popular albums, filterable by genre.
 
-**Search** — albums, artists, and people in a single query.
+**Search** — albums, artists, people and songs in a single query, with
+suggestions as you type and full keyboard control.
 
-**Concerts** — upcoming shows via the Ticketmaster Discovery API. Optional; the
-page renders an empty state until you add a key.
+**Concerts** — upcoming shows via the Ticketmaster Discovery API, listed by
+date. Optional; without a key the page says listings are switched off.
+
+**Themes** — follows the device, with a switch in settings.
 
 Album, artist, review and profile pages are **public**. A review link that
 bounced a logged-out visitor to the login screen wouldn't be shareable, so only
-`/dashboard`, `/feed` and `/settings` sit behind auth.
+`/feed` and `/settings` sit behind auth.
 
 ---
 
@@ -49,7 +58,7 @@ bounced a logged-out visitor to the login screen wouldn't be shareable, so only
 | Database & auth | Supabase (Postgres + row-level security) |
 | Music data | Spotify Web API (client credentials) |
 | Events | Ticketmaster Discovery API *(optional)* |
-| Type | Metropolis, self-hosted via `@fontsource/metropolis` |
+| Type | Archivo and Literata, self-hosted via `@fontsource-variable` |
 
 ---
 
@@ -70,10 +79,25 @@ SPOTIFY_CLIENT_SECRET=<secret>
 
 # Optional — enables /concerts
 TICKETMASTER_API_KEY=
+
+# Optional — where the site is hosted, so shared links show their picture
+NEXT_PUBLIC_SITE_URL=
 ```
 
 Finally, run `supabase/migrations/0001_chorus_social.sql` against your Supabase
 project. Full walkthrough in [SETUP.md](./SETUP.md).
+
+### Without any keys
+
+```bash
+CHORUS_FIXTURES=1 npm run dev
+```
+
+Every page runs on invented albums, listeners and reviews from
+`src/lib/fixtures/`. Logging in with any details makes you Mara (the password
+`wrong` fails, and signing up as `confirm@…` shows the "check your email"
+state). Writes work and last until the server restarts; set the cookie
+`chorus-fixture-fail=1` to make them fail. Production builds ignore the flag.
 
 ### Scripts
 
@@ -94,15 +118,15 @@ npm run test:schema  # apply the migration to a throwaway Postgres and
 |---|---|---|
 | `/` | public | Landing page |
 | `/login`, `/signup` | public | Email + password auth |
-| `/dashboard` | **required** | Discover: new releases, popular albums, genre filter |
+| `/dashboard` | public | Discover: new releases, popular albums, genre filter |
 | `/feed` | **required** | Global and following feeds |
-| `/settings` | **required** | Edit profile and Top 5 |
+| `/settings` | **required** | Edit profile, Top 5 and theme |
 | `/albums/[id]` | public | Album detail, rating form, reviews |
 | `/artists/[id]` | public | Artist page and discography |
 | `/reviews/[id]` | public | A single review — the shareable link |
 | `/u/[username]` | public | Profile |
 | `/u/[username]/library` | public | Music diary, grouped by month |
-| `/search?q=` | public | Albums, artists, people |
+| `/search?q=` | public | Albums, artists, people, songs |
 | `/concerts` | public | Ticketmaster listings |
 
 ---
@@ -114,7 +138,8 @@ src/
 ├── app/
 │   ├── (app)/          shared shell — nav + session, no auth gate
 │   ├── (auth)/         login and signup
-│   ├── api/albums/     album typeahead for the Top 5 picker
+│   ├── api/albums/     album suggestions for the Top 5 picker
+│   ├── api/search/     suggestions for the search box
 │   └── auth/callback/  Supabase OAuth callback
 ├── components/         feature components + ui/ primitives
 ├── lib/
@@ -122,8 +147,12 @@ src/
 │   ├── ticketmaster.ts concerts (key optional)
 │   ├── queries.ts      every database read
 │   ├── actions.ts      every database write, validated server-side
-│   └── session.ts      current user + profile
+│   ├── session.ts      current user + profile
+│   ├── motion.ts       every duration, easing and spring
+│   ├── theme.ts        the theme switch, applied before first paint
+│   └── fixtures/       invented data for running without keys
 └── types/              shared types
+assets/                 fonts for the share image, which can't use the web ones
 supabase/
 ├── migrations/         the schema — run this first
 └── tests/              behavioural assertions on the schema
@@ -140,6 +169,28 @@ Both use `security_invoker` so row-level security still applies to the caller.
 Album titles, artists and cover URLs are **denormalised onto `entries`** on
 purpose: feeds would otherwise need a Spotify round-trip per row just to draw
 a cover.
+
+---
+
+## Design
+
+- **Colour.** Six tokens in `src/app/globals.css`: ground, surface, ink, quiet,
+  yellow and red, each with a light and a dark value. Components never use a
+  hex value; the share image is the exception, because it can't read CSS.
+  Yellow is used in one place per screen, always under near-black text
+  (`yellow-field`).
+- **Type.** Archivo for the interface, using its width axis: `type-title` and
+  `type-page` are wide and heavy, `type-heading` less so, and spines and dense
+  labels are condensed. Literata (`font-voice`) only for words people wrote.
+- **Motion.** Durations and springs live in `src/lib/motion.ts`; the CSS
+  keyframes are in `globals.css`. Entrances play once: titles rise, yellow
+  fields unfold, rules draw and spines are shelved, the last two when you
+  scroll to them (`use-first-view.ts`). The rest answers something you did. All
+  of it is skipped when the device asks for less motion. Artwork never moves, crops or
+  gets covered: use `<Artwork>`. On the shelf the spines slide, not the cover.
+- **Forms.** Errors sit next to their field. Changes show at once and roll back
+  if they don't save. Removing something can be undone for six seconds
+  (`use-delayed.ts`), and half-written text survives a refresh (`draft.ts`).
 
 ---
 
@@ -164,6 +215,8 @@ apps, and the code works around it in ways that look odd without the context:
 - **The access token is cached in module scope**, not via `fetch`. Next only
   caches GET responses, so `next: { revalidate }` on the token POST does
   nothing and every call would mint a fresh token.
+- **Sleep noise is filtered out by artist followers.** Loops of white noise score
+  like hits because they play all night. See `dropBackgroundNoise`.
 - Everything is pinned to the **US** market.
 
 ---

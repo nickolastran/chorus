@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
-import { getSession } from "@/lib/session";
-import { getTopAlbums } from "@/lib/queries";
 import { ProfileForm } from "@/components/profile-form";
+import { ThemeSwitch } from "@/components/theme-switch";
 import { TopAlbumsEditor } from "@/components/top-albums-editor";
+import { getTopAlbums } from "@/lib/queries";
+import { getSession } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Settings · Chorus" };
 
@@ -15,29 +16,59 @@ export default async function SettingsPage() {
   const top = await getTopAlbums(profile.id);
 
   return (
-    <div className="mx-auto max-w-2xl space-y-12">
-      <header>
-        <h1 className="text-3xl font-black tracking-tight">Settings</h1>
-        <Link
-          href={`/u/${profile.username}`}
-          className="text-sm text-muted-foreground hover:text-white"
-        >
-          View your profile →
-        </Link>
-      </header>
-
-      <section>
-        <h2 className="mb-5 text-lg font-bold">Profile</h2>
+    <>
+      <h1 className="type-page">Settings</h1>
+      <Link
+        href={`/u/${profile.username}`}
+        className="mb-6 inline-flex min-h-11 items-center underline underline-offset-4"
+      >
+        See your profile
+      </Link>
+      <Section id="profile" title="Profile">
         <ProfileForm profile={profile} />
-      </section>
-
-      <section>
-        <h2 className="mb-2 text-lg font-bold">Top 5 Albums</h2>
-        <p className="mb-5 text-sm text-muted-foreground">
-          Pick a slot, search, and choose. These show at the top of your profile.
-        </p>
+      </Section>
+      <Section
+        id="top-5"
+        title="Top 5"
+        detail="The five albums at the top of your profile, in your order."
+      >
         <TopAlbumsEditor initial={top} />
-      </section>
-    </div>
+      </Section>
+      <Section
+        id="appearance"
+        title="Appearance"
+        detail="Saved on this device only."
+      >
+        <ThemeSwitch />
+      </Section>
+    </>
+  );
+}
+
+function Section({
+  id,
+  title,
+  detail,
+  children,
+}: {
+  id: string;
+  title: string;
+  detail?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section
+      id={id}
+      aria-labelledby={`${id}-title`}
+      className="grid grid-cols-1 gap-x-10 gap-y-5 border-t-[3px] border-ink pt-5 pb-14 lg:grid-cols-12"
+    >
+      <div className="lg:col-span-4">
+        <h2 id={`${id}-title`} className="type-heading">
+          {title}
+        </h2>
+        {detail && <p className="mt-2 max-w-xs text-quiet">{detail}</p>}
+      </div>
+      <div className="max-w-2xl lg:col-span-8">{children}</div>
+    </section>
   );
 }

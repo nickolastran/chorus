@@ -1,7 +1,11 @@
-import Image from "next/image";
+import { Heading } from "@/components/heading";
+import Form from "next/form";
 import type { Metadata } from "next";
-import { Calendar, MapPin, Ticket } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { dayNumber, formatMonth, weekday } from "@/lib/dates";
 import { getConcerts, hasTicketmasterKey } from "@/lib/ticketmaster";
+import { Concert } from "@/types";
 
 export const metadata: Metadata = { title: "Concerts · Chorus" };
 
@@ -9,99 +13,114 @@ type Props = { searchParams: Promise<{ q?: string; city?: string }> };
 
 export default async function ConcertsPage({ searchParams }: Props) {
   const { q, city } = await searchParams;
-  const configured = hasTicketmasterKey();
-  const concerts = configured ? await getConcerts(q, city) : [];
+  const available = hasTicketmasterKey();
+  const concerts = available ? await getConcerts(q, city) : [];
+
+  const months = new Map<string, Concert[]>();
+  for (const c of concerts) {
+    const key = c.date ? formatMonth(c.date) : "Date to be announced";
+    months.set(key, [...(months.get(key) ?? []), c]);
+  }
 
   return (
-    <div className="space-y-8">
-      <header>
-        <h1 className="text-3xl font-black tracking-tight">Upcoming Concerts</h1>
-        <p className="text-muted-foreground">Live shows, via Ticketmaster.</p>
-      </header>
+    <div className="grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-12">
+      <div className="lg:sticky lg:top-28 lg:col-span-4 lg:self-start">
+        <h1 className="type-page">Concerts</h1>
+        {available && (
+          <Form
+            action="/concerts"
+            role="search"
+            aria-label="Concerts"
+            className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-1 lg:gap-4"
+          >
+            <label className="font-semibold">
+              Artist
+              <Input name="q" defaultValue={q} className="mt-1 font-normal" />
+            </label>
+            <label className="font-semibold">
+              City
+              <Input
+                name="city"
+                defaultValue={city}
+                className="mt-1 font-normal"
+              />
+            </label>
+            <Button
+              type="submit"
+              variant="primary"
+              className="col-span-full justify-self-start"
+            >
+              Find concerts
+            </Button>
+          </Form>
+        )}
+      </div>
 
-      <form className="flex flex-wrap gap-3">
-        <input
-          name="q"
-          defaultValue={q}
-          placeholder="Artist or event"
-          aria-label="Artist or event"
-          className="h-11 flex-1 rounded-full border border-white/10 bg-[#121212] px-4 text-sm outline-none focus:border-white/30"
-        />
-        <input
-          name="city"
-          defaultValue={city}
-          placeholder="City"
-          aria-label="City"
-          className="h-11 w-40 rounded-full border border-white/10 bg-[#121212] px-4 text-sm outline-none focus:border-white/30"
-        />
-        <button
-          type="submit"
-          className="h-11 rounded-full bg-white px-6 text-sm font-bold text-black hover:bg-white/90"
-        >
-          Search
-        </button>
-      </form>
-
-      {!configured ? (
-        <div className="rounded-xl border border-dashed border-white/15 p-10 text-center">
-          <Ticket className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
-          <p className="font-bold">Ticketmaster isn&apos;t connected yet</p>
-          <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-            Add <code className="text-white">TICKETMASTER_API_KEY</code> to{" "}
-            <code className="text-white">.env.local</code> and restart the dev
-            server. Get a key at developer.ticketmaster.com.
+      <div className="space-y-10 lg:col-span-8">
+        {concerts.length === 0 && (
+          <p className="max-w-prose text-lg">
+            {!available
+              ? "Concert listings are switched off right now. Everything else on Chorus works as usual."
+              : q || city
+                ? "No upcoming shows matched. Try the artist without a city, or a bigger city nearby."
+                : "No upcoming shows came back. Try again in a few minutes."}
           </p>
-        </div>
-      ) : concerts.length === 0 ? (
-        <p className="text-muted-foreground">
-          No upcoming shows matched that search.
-        </p>
-      ) : (
-        <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {concerts.map((c) => (
-            <li key={c.id}>
-              <a
-                href={c.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="group block overflow-hidden rounded-xl border border-white/5 bg-[#111] transition-colors hover:border-white/20"
-              >
-                <div className="relative aspect-video bg-[#1A1A1A]">
-                  {c.image && (
-                    <Image
-                      src={c.image}
-                      alt={c.name}
-                      fill
-                      className="object-cover transition-transform duration-300 group-hover:scale-105"
-                      sizes="(max-width: 640px) 100vw, 33vw"
-                    />
+        )}
+        {[...months].map(([month, shows]) => (
+          <section key={month} aria-label={month}>
+            <Heading>{month}</Heading>
+            <ul>
+              {shows.map((c, i) => (
+                <li
+                  key={c.id}
+                  className="group relative grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-x-4 border-b border-ink/20 py-4 sm:grid-cols-[6rem_minmax(0,1fr)_auto] sm:gap-x-6"
+                >
+                  {c.date ? (
+                    <time dateTime={c.date}>
+                      <span
+                        style={{ "--i": Math.min(i, 8) } as React.CSSProperties}
+                        className="rise block type-title text-[2.5rem] whitespace-nowrap sm:text-[3.5rem]"
+                      >
+                        {dayNumber(c.date)}
+                      </span>
+                      <span className="text-sm text-quiet">
+                        {weekday(c.date)}
+                      </span>
+                    </time>
+                  ) : (
+                    <span aria-hidden />
                   )}
-                </div>
-                <div className="p-4">
-                  <h2 className="truncate font-bold">{c.name}</h2>
-                  {c.date && (
-                    <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <Calendar className="h-3 w-3" />
-                      {new Date(c.date).toLocaleDateString(undefined, {
-                        weekday: "short",
-                        month: "short",
-                        day: "numeric",
-                        year: "numeric",
-                      })}
+                  <div>
+                    <h3 className="text-lg leading-snug font-bold wrap-anywhere">
+                      {/* The link covers the row, so the row is the target. */}
+                      <a
+                        href={c.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="underline-offset-4 group-hover:underline after:absolute after:inset-0"
+                      >
+                        {c.name}
+                      </a>
+                    </h3>
+                    <p className="text-quiet">
+                      {[c.venue, c.city].filter(Boolean).join(", ") ||
+                        "Venue to be announced"}
                     </p>
-                  )}
-                  {(c.venue || c.city) && (
-                    <p className="mt-1 flex items-center gap-1.5 truncate text-xs text-muted-foreground">
-                      <MapPin className="h-3 w-3 shrink-0" />
-                      {[c.venue, c.city].filter(Boolean).join(", ")}
-                    </p>
-                  )}
-                </div>
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
+                  </div>
+                  <span className="hidden font-semibold underline underline-offset-4 sm:block">
+                    Tickets
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+        {concerts.length > 0 && (
+          <p className="text-quiet">
+            Listings and tickets come from Ticketmaster.
+          </p>
+        )}
+      </div>
     </div>
   );
 }

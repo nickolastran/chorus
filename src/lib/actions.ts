@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { isDay, today } from "@/lib/dates";
 import { createClient } from "@/utils/supabase/server";
 
 /** Every mutation below is reachable from the browser, so nothing here trusts
@@ -34,7 +35,12 @@ export async function saveEntry(formData: FormData) {
   if (rawRating) {
     const parsed = Number(rawRating);
     // Half stars only, 0.5 through 5.
-    if (!Number.isFinite(parsed) || parsed < 0.5 || parsed > 5 || parsed * 2 !== Math.floor(parsed * 2)) {
+    if (
+      !Number.isFinite(parsed) ||
+      parsed < 0.5 ||
+      parsed > 5 ||
+      parsed * 2 !== Math.floor(parsed * 2)
+    ) {
       return { error: "Rating must be between 0.5 and 5 stars." };
     }
     rating = parsed;
@@ -44,8 +50,8 @@ export async function saveEntry(formData: FormData) {
   if (body.length > 5000) return { error: "Review is too long (max 5000)." };
 
   const listened_on = str(formData, "listened_on");
-  if (listened_on && !/^\d{4}-\d{2}-\d{2}$/.test(listened_on)) {
-    return { error: "Invalid date." };
+  if (listened_on && !isDay(listened_on)) {
+    return { error: "That date doesn't exist." };
   }
 
   const { error } = await supabase.from("entries").upsert(
@@ -59,7 +65,7 @@ export async function saveEntry(formData: FormData) {
       release_date: str(formData, "release_date") || null,
       rating,
       body: body || null,
-      listened_on: listened_on || new Date().toISOString().slice(0, 10),
+      listened_on: listened_on || today(),
       updated_at: new Date().toISOString(),
     },
     { onConflict: "user_id,album_id" },
@@ -75,9 +81,15 @@ export async function saveEntry(formData: FormData) {
 export async function deleteEntry(entryId: string, albumId: string) {
   const { supabase, user } = await requireUser();
   // The user_id filter is belt-and-braces; RLS already scopes this.
-  await supabase.from("entries").delete().eq("id", entryId).eq("user_id", user.id);
+  const { error } = await supabase
+    .from("entries")
+    .delete()
+    .eq("id", entryId)
+    .eq("user_id", user.id);
+  if (error) return { error: error.message };
   revalidatePath(`/albums/${albumId}`);
   revalidatePath("/feed");
+  return { ok: true };
 }
 
 // ------------------------------------------------------------------ social
@@ -92,11 +104,16 @@ export async function toggleLike(entryId: string) {
     .eq("user_id", user.id)
     .maybeSingle();
 
-  if (existing) {
-    await supabase.from("likes").delete().eq("entry_id", entryId).eq("user_id", user.id);
-  } else {
-    await supabase.from("likes").insert({ entry_id: entryId, user_id: user.id });
-  }
+  const { error } = existing
+    ? await supabase
+        .from("likes")
+        .delete()
+        .eq("entry_id", entryId)
+        .eq("user_id", user.id)
+    : await supabase
+        .from("likes")
+        .insert({ entry_id: entryId, user_id: user.id });
+  if (error) return { error: error.message };
 
   revalidatePath(`/reviews/${entryId}`);
   revalidatePath("/feed");
@@ -121,8 +138,14 @@ export async function addComment(entryId: string, formData: FormData) {
 
 export async function deleteComment(commentId: string, entryId: string) {
   const { supabase, user } = await requireUser();
-  await supabase.from("comments").delete().eq("id", commentId).eq("user_id", user.id);
+  const { error } = await supabase
+    .from("comments")
+    .delete()
+    .eq("id", commentId)
+    .eq("user_id", user.id);
+  if (error) return { error: error.message };
   revalidatePath(`/reviews/${entryId}`);
+  return { ok: true };
 }
 
 export async function toggleFollow(targetId: string) {
@@ -136,17 +159,16 @@ export async function toggleFollow(targetId: string) {
     .eq("following_id", targetId)
     .maybeSingle();
 
-  if (existing) {
-    await supabase
-      .from("follows")
-      .delete()
-      .eq("follower_id", user.id)
-      .eq("following_id", targetId);
-  } else {
-    await supabase
-      .from("follows")
-      .insert({ follower_id: user.id, following_id: targetId });
-  }
+  const { error } = existing
+    ? await supabase
+        .from("follows")
+        .delete()
+        .eq("follower_id", user.id)
+        .eq("following_id", targetId)
+    : await supabase
+        .from("follows")
+        .insert({ follower_id: user.id, following_id: targetId });
+  if (error) return { error: error.message };
 
   revalidatePath("/feed");
   return { following: !existing };
@@ -159,14 +181,21 @@ export async function updateProfile(formData: FormData) {
 
   const username = str(formData, "username").toLowerCase();
   if (!/^[a-z0-9_]{3,24}$/.test(username)) {
-    return { error: "Username must be 3-24 characters: letters, numbers, underscore." };
+    return {
+      field: "username",
+      error: "Use 3 to 24 letters, numbers or underscores.",
+    };
   }
 
   const display_name = str(formData, "display_name");
-  if (display_name.length > 60) return { error: "Display name is too long." };
+  if (display_name.length > 60) {
+    return { field: "display_name", error: "Keep it to 60 characters." };
+  }
 
   const bio = str(formData, "bio");
-  if (bio.length > 300) return { error: "Bio is too long (max 300)." };
+  if (bio.length > 300) {
+    return { field: "bio", error: "Keep it to 300 characters." };
+  }
 
   const { error } = await supabase
     .from("profiles")
@@ -179,9 +208,9 @@ export async function updateProfile(formData: FormData) {
     .eq("id", user.id);
 
   if (error) {
-    return {
-      error: error.code === "23505" ? "That username is taken." : error.message,
-    };
+    return error.code === "23505"
+      ? { field: "username", error: "Someone already has that username." }
+      : { field: null, error: error.message };
   }
 
   revalidatePath("/settings");
@@ -217,12 +246,14 @@ export async function setTopAlbum(position: number, formData: FormData) {
 
 export async function removeTopAlbum(position: number) {
   const { supabase, user } = await requireUser();
-  await supabase
+  const { error } = await supabase
     .from("top_albums")
     .delete()
     .eq("user_id", user.id)
     .eq("position", position);
+  if (error) return { error: error.message };
   revalidatePath("/settings");
+  return { ok: true };
 }
 
 // ------------------------------------------------------------------ session

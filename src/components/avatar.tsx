@@ -20,7 +20,7 @@ export function Avatar({
   return (
     <span
       className={cn(
-        "relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/10 font-bold text-white/70 uppercase",
+        "relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-ink/10 font-bold text-quiet uppercase",
         className,
       )}
       style={{ width: size, height: size, fontSize: size * 0.4 }}

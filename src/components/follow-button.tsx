@@ -16,25 +16,55 @@ export function FollowButton({
 }) {
   const router = useRouter();
   const [isFollowing, setIsFollowing] = useState(following);
+  const [failed, setFailed] = useState(false);
   const [pending, startTransition] = useTransition();
 
   const onClick = () => {
+    if (pending) return;
     if (!signedIn) return router.push("/login");
-    setIsFollowing((v) => !v);
+    const before = isFollowing;
+    setFailed(false);
+    setIsFollowing(!before);
     startTransition(async () => {
-      const res = await toggleFollow(targetId);
-      if (typeof res?.following === "boolean") setIsFollowing(res.following);
+      const res = await toggleFollow(targetId).catch(() => null);
+      if (typeof res?.following === "boolean")
+        return setIsFollowing(res.following);
+      setIsFollowing(before);
+      setFailed(true);
     });
   };
 
   return (
-    <Button
-      onClick={onClick}
-      disabled={pending}
-      variant={isFollowing ? "outline" : "default"}
-      className="rounded-full font-bold"
-    >
-      {isFollowing ? "Following" : "Follow"}
-    </Button>
+    <div>
+      <Button
+        onClick={onClick}
+        aria-disabled={pending}
+        variant={isFollowing ? "outline" : "primary"}
+        aria-pressed={isFollowing}
+        // The outline version has a border, so this one needs its width too.
+        className={isFollowing ? undefined : "border-[1.5px] border-yellow"}
+      >
+        <span className="sr-only">{isFollowing ? "Following" : "Follow"}</span>
+        {/* Both words share one box, so the button keeps its width. */}
+        <span aria-hidden className="grid overflow-hidden">
+          {["Follow", "Following"].map((word, i) => (
+            <span
+              key={word}
+              className="col-start-1 row-start-1 text-center transition-transform duration-200 ease-out"
+              style={{
+                transform: `translateY(${(i - Number(isFollowing)) * 100}%)`,
+              }}
+            >
+              {word}
+            </span>
+          ))}
+        </span>
+      </Button>
+      {failed && (
+        <p role="alert" className="mt-2 text-red">
+          That didn&apos;t save. Try again.
+        </p>
+      )}
+    </div>
   );
 }

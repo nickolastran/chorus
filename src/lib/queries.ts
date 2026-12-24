@@ -1,5 +1,5 @@
 import { createClient } from "@/utils/supabase/server";
-import { AlbumStats, Comment, EntryDetail, Profile, TopAlbum } from "@/types";
+import { Comment, EntryDetail, Profile, TopAlbum } from "@/types";
 
 const DETAIL = "*";
 
@@ -24,6 +24,18 @@ export async function getGlobalFeed(limit = 30): Promise<EntryDetail[]> {
   const { data } = await supabase
     .from("entry_details")
     .select(DETAIL)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  return (data as EntryDetail[]) ?? [];
+}
+
+/** Entries with something written in them, for signed-out visitors. */
+export async function getRecentReviews(limit = 6): Promise<EntryDetail[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("entry_details")
+    .select(DETAIL)
+    .not("body", "is", null)
     .order("created_at", { ascending: false })
     .limit(limit);
   return (data as EntryDetail[]) ?? [];
@@ -61,16 +73,6 @@ export async function getAlbumEntries(albumId: string): Promise<EntryDetail[]> {
     .eq("album_id", albumId)
     .order("created_at", { ascending: false });
   return (data as EntryDetail[]) ?? [];
-}
-
-export async function getAlbumStats(albumId: string): Promise<AlbumStats | null> {
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("album_stats")
-    .select("*")
-    .eq("album_id", albumId)
-    .maybeSingle();
-  return (data as AlbumStats) ?? null;
 }
 
 /** Average rating for many albums at once, for grids. */
@@ -136,6 +138,16 @@ export async function getUserEntries(
   return (data as EntryDetail[]) ?? [];
 }
 
+/** Everything this listener has logged, however little of it a page shows. */
+export async function getEntryCount(userId: string): Promise<number> {
+  const supabase = await createClient();
+  const { count } = await supabase
+    .from("entries")
+    .select("*", { count: "exact", head: true })
+    .eq("user_id", userId);
+  return count ?? 0;
+}
+
 export async function getTopAlbums(userId: string): Promise<TopAlbum[]> {
   const supabase = await createClient();
   const { data } = await supabase
@@ -190,17 +202,4 @@ export async function searchProfiles(query: string): Promise<Profile[]> {
     .or(`username.ilike.%${q}%,display_name.ilike.%${q}%`)
     .limit(20);
   return (data as Profile[]) ?? [];
-}
-
-/** The viewer's own entry for an album, so the form opens pre-filled. */
-export async function getMyEntry(userId: string | null, albumId: string) {
-  if (!userId) return null;
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("entries")
-    .select("*")
-    .eq("user_id", userId)
-    .eq("album_id", albumId)
-    .maybeSingle();
-  return data ?? null;
 }

@@ -1,48 +1,37 @@
 import Link from "next/link";
-import Image from "next/image";
+import { Artwork } from "@/components/artwork";
 import { StarRating } from "@/components/star-rating";
 
+/** A cover in a grid or a row, with its words underneath and never on top. */
 export function AlbumCard({
   id,
   title,
   subtitle,
   image,
   rating,
-  rank,
-  circle = false,
+  sizes = "(min-width: 768px) 200px, 33vw",
 }: {
   id: string;
   title: string;
   subtitle?: string;
   image?: string | null;
   rating?: number | null;
-  rank?: number;
-  circle?: boolean;
-  href?: string;
+  sizes?: string;
 }) {
   return (
-    <Link href={`/albums/${id}`} className="group block w-full">
-      <div
-        className={`relative mb-3 aspect-square overflow-hidden border border-white/5 bg-[#1A1A1A] transition-all duration-300 group-hover:scale-105 group-hover:border-white/20 ${
-          circle ? "rounded-full" : "rounded-xl"
-        }`}
-      >
-        {rank != null && (
-          <span className="absolute top-2 left-2 z-10 rounded border border-white/10 bg-black/70 px-2 py-0.5 text-xs font-bold backdrop-blur-md">
-            #{rank}
-          </span>
-        )}
-        {image && (
-          <Image src={image} alt={title} fill className="object-cover" sizes="180px" />
-        )}
-      </div>
-      <h3 className="truncate text-sm font-bold text-white/90 group-hover:text-white">
-        {title}
-      </h3>
+    <Link
+      href={`/albums/${id}`}
+      title={subtitle ? `${title}, ${subtitle}` : title}
+      className="group block"
+    >
+      <Artwork src={image} title={title} sizes={sizes} />
+      <span className="mt-2 line-clamp-2 text-sm leading-snug font-semibold wrap-anywhere sm:text-base sm:leading-snug">
+        <span className="drawn">{title}</span>
+      </span>
       {subtitle && (
-        <p className="truncate text-xs text-[#A7A7A7]">{subtitle}</p>
+        <span className="line-clamp-1 text-sm text-quiet">{subtitle}</span>
       )}
-      {rating != null && <StarRating rating={rating} size={12} className="mt-1" />}
+      <StarRating rating={rating} size={14} className="mt-1" />
     </Link>
   );
 }

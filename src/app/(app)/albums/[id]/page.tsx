@@ -1,19 +1,16 @@
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { getAlbum } from "@/lib/spotify";
+import { AlbumView } from "@/components/album-view";
+import { Artwork } from "@/components/artwork";
+import { SpotifyLink } from "@/components/spotify-link";
+import { Title } from "@/components/title";
+import { Tracklist } from "@/components/tracklist";
+import { countRatings } from "@/lib/chorus";
+import { formatRelease } from "@/lib/dates";
+import { getAlbumEntries, getLikedIds } from "@/lib/queries";
 import { getSession } from "@/lib/session";
-import {
-  getAlbumEntries,
-  getAlbumStats,
-  getLikedIds,
-  getMyEntry,
-} from "@/lib/queries";
-import { StarRating } from "@/components/star-rating";
-import { ReviewForm } from "@/components/review-form";
-import { EntryCard } from "@/components/entry-card";
-import { Entry } from "@/types";
+import { getAlbum } from "@/lib/spotify";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -22,130 +19,95 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!album) return { title: "Album · Chorus" };
   return {
     title: `${album.name} by ${album.artists[0]?.name} · Chorus`,
-    description: `Rate and review ${album.name} on Chorus.`,
+    description: `Ratings and reviews of ${album.name} on Chorus.`,
   };
 }
 
 export default async function AlbumPage({ params }: Props) {
   const { id } = await params;
-  const album = await getAlbum(id);
+  const [album, { userId }, entries] = await Promise.all([
+    getAlbum(id),
+    getSession(),
+    getAlbumEntries(id),
+  ]);
   if (!album) notFound();
 
-  const { userId } = await getSession();
-  const [stats, entries, myEntry] = await Promise.all([
-    getAlbumStats(id),
-    getAlbumEntries(id),
-    getMyEntry(userId, id),
-  ]);
-
   const reviews = entries.filter((e) => e.body);
-  const liked = await getLikedIds(userId, reviews.map((e) => e.id));
+  const liked = await getLikedIds(
+    userId,
+    reviews.map((e) => e.id),
+  );
   const artist = album.artists[0];
+  const cover = album.images?.[0]?.url;
+  const tracks = album.tracks?.items ?? [];
 
   return (
-    <div className="space-y-12">
-      <header className="flex flex-col gap-8 md:flex-row">
-        <div className="relative aspect-square w-full max-w-70 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-[#1A1A1A]">
-          {album.images?.[0]?.url && (
-            <Image
-              src={album.images[0].url}
-              alt={album.name}
-              fill
-              className="object-cover"
-              sizes="280px"
+    <article>
+      <Title className="mb-6 lg:mb-10">{album.name}</Title>
+      <AlbumView
+        // A different album is a different draft, timer and rating.
+        key={id}
+        album={{
+          album_id: album.id,
+          album_name: album.name,
+          artist_name: artist?.name ?? "",
+          artist_id: artist?.id ?? "",
+          image_url: cover ?? "",
+          release_date: album.release_date ?? "",
+        }}
+        others={countRatings(
+          entries.filter((e) => e.user_id !== userId).map((e) => e.rating),
+        )}
+        mine={entries.find((e) => e.user_id === userId) ?? null}
+        reviews={reviews}
+        likedIds={[...liked]}
+        signedIn={Boolean(userId)}
+        header={
+          <>
+            <Artwork
+              src={cover}
+              title={album.name}
+              sizes="(min-width: 1024px) 400px, (min-width: 640px) 176px, 112px"
               priority
+              className="self-start lg:col-span-4 lg:row-span-2"
             />
-          )}
-        </div>
-
-        <div className="min-w-0 flex-1">
-          <h1 className="text-3xl font-black tracking-tight md:text-4xl">
-            {album.name}
-          </h1>
-          {artist && (
-            <Link
-              href={`/artists/${artist.id}`}
-              className="mt-2 inline-block text-lg text-muted-foreground hover:text-white hover:underline"
-            >
-              {artist.name}
-            </Link>
-          )}
-
-          <p className="mt-2 text-sm text-muted-foreground">
-            {album.release_date?.slice(0, 4)}
-            {album.total_tracks ? ` · ${album.total_tracks} tracks` : ""}
-            {album.album_type ? ` · ${album.album_type}` : ""}
-          </p>
-
-          <div className="mt-6 flex items-center gap-4">
-            {stats?.avg_rating != null ? (
-              <>
-                <StarRating rating={Number(stats.avg_rating)} size={22} />
-                <span className="text-2xl font-black tabular-nums">
-                  {Number(stats.avg_rating).toFixed(1)}
-                </span>
-                <span className="text-sm text-muted-foreground">
-                  from {stats.rating_count}{" "}
-                  {stats.rating_count === 1 ? "rating" : "ratings"}
-                </span>
-              </>
-            ) : (
-              <span className="text-sm text-muted-foreground">
-                No ratings yet — be the first.
-              </span>
-            )}
-          </div>
-
-          {album.tracks?.items?.length ? (
-            <ol className="mt-8 space-y-1 text-sm">
-              {album.tracks.items.slice(0, 12).map((t, i) => (
-                <li key={t.id} className="flex gap-3 text-white/70">
-                  <span className="w-5 shrink-0 text-right tabular-nums text-muted-foreground">
-                    {i + 1}
-                  </span>
-                  <span className="truncate">{t.name}</span>
-                </li>
-              ))}
-            </ol>
-          ) : null}
-        </div>
-      </header>
-
-      <section className="rounded-xl border border-white/10 bg-[#111] p-6">
-        <h2 className="mb-6 text-lg font-bold">
-          {myEntry ? "Your entry" : "Log this album"}
-        </h2>
-        {userId ? (
-          <ReviewForm album={album} entry={myEntry as Entry | null} />
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            <Link href="/login" className="font-bold text-white hover:underline">
-              Log in
-            </Link>{" "}
-            to rate this album and add it to your diary.
-          </p>
-        )}
-      </section>
-
-      <section className="space-y-4">
-        <h2 className="text-lg font-bold">
-          {reviews.length} {reviews.length === 1 ? "Review" : "Reviews"}
-        </h2>
-        {reviews.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            Nobody has written about this one yet.
-          </p>
-        ) : (
-          reviews.map((e) => (
-            <EntryCard
-              key={e.id}
-              entry={e}
-              liked={liked.has(e.id)}
-              signedIn={Boolean(userId)}
-            />
-          ))
-        )}
-      </section>
-    </div>
+            <div className="min-w-0 lg:col-span-8">
+              {artist && (
+                <Link
+                  href={`/artists/${artist.id}`}
+                  className="inline-flex min-h-11 items-center text-lg font-bold underline-offset-4 hover:underline lg:text-xl"
+                >
+                  {artist.name}
+                </Link>
+              )}
+              <ul className="text-sm text-quiet sm:flex sm:flex-wrap sm:gap-x-6 sm:text-base">
+                {album.release_date && (
+                  <li>{formatRelease(album.release_date)}</li>
+                )}
+                {album.total_tracks && (
+                  <li>
+                    {album.total_tracks === 1
+                      ? "1 track"
+                      : `${album.total_tracks} tracks`}
+                  </li>
+                )}
+                {album.label && <li>{album.label}</li>}
+              </ul>
+              <div className="mt-1 hidden sm:block">
+                <SpotifyLink type="album" id={album.id} />
+              </div>
+            </div>
+          </>
+        }
+        tracklist={
+          <>
+            <Tracklist tracks={tracks} />
+            <div className="mt-4 sm:hidden">
+              <SpotifyLink type="album" id={album.id} />
+            </div>
+          </>
+        }
+      />
+    </article>
   );
 }
