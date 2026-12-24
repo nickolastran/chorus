@@ -1,58 +1,53 @@
 import Link from "next/link";
-import { Search } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Avatar } from "@/components/avatar";
+import { Logo } from "@/components/logo";
+import { NavLink } from "@/components/nav-link";
+import { SearchBox } from "@/components/search-box";
 import { SignOutButton } from "@/components/sign-out-button";
+import { Button } from "@/components/ui/button";
 import { Profile } from "@/types";
 
-/** Search is a plain GET form, so it works before hydration and the query
- *  stays in the URL — which is what makes results shareable. */
-export function SiteNav({
-  profile,
-  query,
-}: {
-  profile: Profile | null;
-  query?: string;
-}) {
+/** Below md, search and the links move to BottomBar. */
+export function SiteNav({ profile }: { profile: Profile | null }) {
   return (
-    <nav className="sticky top-0 z-50 border-b border-white/10 bg-[#0A0A0A]/80 backdrop-blur-xl">
-      <div className="container mx-auto flex h-16 items-center gap-4 px-6">
+    <header className="border-b border-ink/20 bg-ground md:sticky md:top-0 md:z-40">
+      <div className="mx-auto flex h-14 max-w-330 items-center gap-6 px-4 sm:px-6 md:h-16">
         <Link
           href={profile ? "/dashboard" : "/"}
-          className="shrink-0 text-xl font-black tracking-tighter"
+          className="flex min-h-11 items-center"
         >
-          CHORUS
+          <Logo />
         </Link>
 
-        <div className="hidden items-center gap-1 md:flex">
-          <NavLink href="/feed">Feed</NavLink>
+        <nav aria-label="Main" className="hidden items-center gap-6 md:flex">
           <NavLink href="/dashboard">Discover</NavLink>
+          <NavLink href="/feed">Feed</NavLink>
           <NavLink href="/concerts">Concerts</NavLink>
-        </div>
+          {/* Signed out, two more buttons leave no room for the box. */}
+          {!profile && (
+            <span className="lg:hidden">
+              <NavLink href="/search">Search</NavLink>
+            </span>
+          )}
+        </nav>
 
-        <form action="/search" className="mx-auto w-full max-w-md flex-1">
-          <div className="relative">
-            <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#A7A7A7]" />
-            <input
-              type="search"
-              name="q"
-              defaultValue={query}
-              placeholder="Search albums, artists, people…"
-              aria-label="Search"
-              className="h-10 w-full rounded-full border border-transparent bg-[#121212] pl-10 pr-3 text-sm transition-all outline-none placeholder:text-[#555] focus:border-white/20"
-            />
-          </div>
-        </form>
+        <SearchBox
+          className={`ml-auto hidden w-full max-w-80 lg:block ${profile ? "md:block" : ""}`}
+        />
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-2 lg:ml-0">
           {profile ? (
             <>
               <Link
                 href={`/u/${profile.username}`}
-                className="flex items-center gap-2 rounded-full px-2 py-1 hover:bg-white/5"
+                className="hidden min-h-11 items-center gap-2 font-semibold underline-offset-4 hover:underline md:flex"
               >
-                <Avatar url={profile.avatar_url} name={profile.username} size={28} />
-                <span className="hidden text-sm font-bold lg:block">
+                <Avatar
+                  url={profile.avatar_url}
+                  name={profile.username}
+                  size={32}
+                />
+                <span className="hidden lg:block">
                   {profile.display_name || profile.username}
                 </span>
               </Link>
@@ -60,34 +55,24 @@ export function SiteNav({
             </>
           ) : (
             <>
-              <Link href="/login">
-                <Button variant="ghost" size="sm" className="font-bold">
-                  Log in
-                </Button>
-              </Link>
-              <Link href="/signup">
-                <Button
-                  size="sm"
-                  className="rounded-full bg-white font-bold text-black hover:bg-white/90"
-                >
-                  Sign up
-                </Button>
-              </Link>
+              <Button
+                asChild
+                variant="quiet"
+                className="hidden no-underline hover:underline md:flex"
+              >
+                <Link href="/login">Log in</Link>
+              </Button>
+              <Button
+                asChild
+                variant="outline"
+                className="px-4 max-[359px]:hidden"
+              >
+                <Link href="/signup">Create an account</Link>
+              </Button>
             </>
           )}
         </div>
       </div>
-    </nav>
-  );
-}
-
-function NavLink({ href, children }: { href: string; children: React.ReactNode }) {
-  return (
-    <Link
-      href={href}
-      className="rounded-md px-3 py-2 text-sm font-bold text-muted-foreground transition-colors hover:text-white"
-    >
-      {children}
-    </Link>
+    </header>
   );
 }
