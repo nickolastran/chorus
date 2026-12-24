@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 
 export const PasswordInput = React.forwardRef<
   HTMLInputElement,
@@ -14,14 +15,15 @@ export const PasswordInput = React.forwardRef<
     <div className="relative">
       <Input
         type={showPassword ? "text" : "password"}
-        className="pr-10 bg-[#121212] border-[#727272] h-12 focus:border-white transition-all"
+        className={cn("pr-12", className)}
         ref={ref}
         {...props}
       />
       <button
         type="button"
         onClick={() => setShowPassword(!showPassword)}
-        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#727272] hover:text-white"
+        aria-label={showPassword ? "Hide password" : "Show password"}
+        className="absolute right-0 top-0 flex h-full w-12 items-center justify-center text-quiet hover:text-ink"
       >
         {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
       </button>

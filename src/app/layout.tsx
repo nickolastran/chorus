@@ -1,15 +1,18 @@
 import type { Metadata } from "next";
-import "@fontsource/metropolis/latin-400.css";
-import "@fontsource/metropolis/latin-500.css";
-import "@fontsource/metropolis/latin-600.css";
-import "@fontsource/metropolis/latin-700.css";
-import "@fontsource/metropolis/latin-800.css";
-import "@fontsource/metropolis/latin-900.css";
+import "@fontsource-variable/archivo/wdth.css";
+import "@fontsource-variable/literata";
 import "./globals.css";
+import { MotionSettings } from "@/components/motion-settings";
+import { applyTheme } from "@/lib/theme";
 
 export const metadata: Metadata = {
+  // Share images need full addresses, so set this wherever the site is hosted.
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000",
+  ),
   title: "Chorus",
-  description: "Modern social music and video platform",
+  description:
+    "Keep a diary of the albums you hear, rate them and write reviews.",
 };
 
 export default function RootLayout({
@@ -18,8 +21,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className="dark">
-      <body className="font-sans">{children}</body>
+    // The script below may add data-theme before React arrives.
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: applyTheme }} />
+      </head>
+      <body>
+        <MotionSettings>{children}</MotionSettings>
+      </body>
     </html>
   );
 }
