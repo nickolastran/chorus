@@ -43,6 +43,8 @@ export interface SpotifyAlbum {
 // The clean data shape used by our UI components
 export interface MusicItem {
   id: string;
+  // The album page to open. A song goes to the album it is on.
+  albumId?: string;
   title: string;
   artist: string;
   // Spotify occasionally returns an album with no artwork; the UI guards for it.
@@ -106,13 +108,6 @@ export interface Comment {
   profiles?: Pick<Profile, "username" | "display_name" | "avatar_url">;
 }
 
-export interface AlbumStats {
-  album_id: string;
-  entry_count: number;
-  rating_count: number;
-  avg_rating: number | null;
-}
-
 export interface Concert {
   id: string;
   name: string;
@@ -120,5 +115,4 @@ export interface Concert {
   date: string | null;
   venue: string | null;
   city: string | null;
-  image?: string;
 }

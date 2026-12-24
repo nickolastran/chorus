@@ -5,6 +5,8 @@
 // deprecation — that endpoint still serves an April 2024 snapshot. Everything
 // here runs off search + albums?ids=, which are the surfaces still live.
 
+import { FIXTURES } from "@/lib/fixtures/flag";
+import { type Genre } from "@/lib/genres";
 import { MusicItem, SpotifyAlbum, SpotifyArtist, SpotifyTrack } from "@/types";
 
 const basic = Buffer.from(
@@ -62,7 +64,8 @@ async function mintToken(): Promise<string | null> {
 
 async function getAccessToken(force = false): Promise<string | null> {
   if (force) cachedToken = null;
-  if (cachedToken && Date.now() < cachedToken.expiresAt) return cachedToken.value;
+  if (cachedToken && Date.now() < cachedToken.expiresAt)
+    return cachedToken.value;
 
   pendingToken ??= mintToken().finally(() => {
     pendingToken = null;
@@ -73,6 +76,11 @@ async function getAccessToken(force = false): Promise<string | null> {
 /** Single place every call goes through, so a failure is logged once and
  *  degrades to an empty section instead of throwing the page away. */
 async function api<T>(path: string, retryOn401 = true): Promise<T | null> {
+  if (process.env.NODE_ENV !== "production" && FIXTURES) {
+    const { fixtureApi } = await import("@/lib/fixtures/spotify");
+    return fixtureApi(path) as T | null;
+  }
+
   const token = await getAccessToken();
   if (!token) return null;
 
@@ -97,33 +105,8 @@ async function api<T>(path: string, retryOn401 = true): Promise<T | null> {
   return null;
 }
 
-const search = (query: string, type: string, limit = 50) =>
-  `search?q=${encodeURIComponent(query)}&type=${type}&limit=${limit}&market=${MARKET}`;
-
-// ------------------------------------------------------------------ genres
-
-/** Genres offered on Discover. Every token here was checked against the API:
- *  Spotify's `genre:` filter takes single words plus a couple of compounds,
- *  and silently returns nothing for anything else — "hip-hop", "rap",
- *  "k-pop" and "alternative" all yield 0 results, while "hip hop" works. */
-export const GENRES = [
-  "all",
-  "pop",
-  "hip hop",
-  "rock",
-  "r&b",
-  "indie",
-  "country",
-  "electronic",
-  "latin",
-  "metal",
-  "jazz",
-] as const;
-
-export type Genre = (typeof GENRES)[number];
-
-export const asGenre = (value?: string): Genre =>
-  (GENRES as readonly string[]).includes(value ?? "") ? (value as Genre) : "all";
+const search = (query: string, type: string, limit = 50, offset = 0) =>
+  `search?q=${encodeURIComponent(query)}&type=${type}&limit=${limit}&offset=${offset}&market=${MARKET}`;
 
 // ------------------------------------------------------------ album pooling
 
@@ -171,6 +154,45 @@ function dedupeEditions(albums: SpotifyAlbum[]): SpotifyAlbum[] {
   return [...best.values()];
 }
 
+/** Enough entries to fill a row without it looking broken. */
+const MIN_ROW = 8;
+
+/** Sleep noise and rain loops play all night, so Spotify scores them like hits:
+ *  "Clean Baby Sleep White Noise" once topped this list at 98. They carry no
+ *  genre to filter on, but nobody follows the people who upload them. When this
+ *  was measured they had 1.5k and 20k followers, against 193k for the smallest
+ *  real artist among the 70 most popular songs.
+ *  ponytail: one follower threshold. It would also hide a genuine first hit by
+ *  an unknown, so lower it or add a title check if that starts to matter. */
+const MIN_FOLLOWERS = 50_000;
+
+async function dropBackgroundNoise<T extends { artists: SpotifyArtist[] }>(
+  items: T[],
+): Promise<T[]> {
+  const ids = [...new Set(items.flatMap((x) => x.artists[0]?.id ?? []))];
+  const batches = [];
+  // artists?ids= caps at 50 per call.
+  for (let i = 0; i < ids.length; i += 50) batches.push(ids.slice(i, i + 50));
+
+  const pages = await Promise.all(
+    batches.map((b) =>
+      api<{ artists: (SpotifyArtist | null)[] }>(`artists?ids=${b.join(",")}`),
+    ),
+  );
+  const followers = new Map(
+    pages
+      .flatMap((p) => p?.artists ?? [])
+      .map((a) => [a?.id, a?.followers?.total]),
+  );
+
+  // An unknown count (a failed lookup) is not evidence of anything: keep it.
+  const kept = items.filter(
+    (x) => (followers.get(x.artists[0]?.id) ?? MIN_FOLLOWERS) >= MIN_FOLLOWERS,
+  );
+  // Smaller genres have smaller artists. Better those than an empty row.
+  return kept.length >= MIN_ROW ? kept : items;
+}
+
 function daysSinceRelease(album: SpotifyAlbum): number {
   const raw = album.release_date;
   if (!raw) return Number.MAX_SAFE_INTEGER;
@@ -180,7 +202,9 @@ function daysSinceRelease(album: SpotifyAlbum): number {
     raw.length === 4 ? `${raw}-01-01` : raw.length === 7 ? `${raw}-01` : raw;
   const then = Date.parse(iso);
 
-  return Number.isNaN(then) ? Number.MAX_SAFE_INTEGER : (Date.now() - then) / 86_400_000;
+  return Number.isNaN(then)
+    ? Number.MAX_SAFE_INTEGER
+    : (Date.now() - then) / 86_400_000;
 }
 
 /** Album ids reached via track search. `genre:` is an artist attribute, so
@@ -209,13 +233,15 @@ async function albumPool(genre: Genre): Promise<SpotifyAlbum[]> {
           albumIdsByGenre(`genre:${genre} year:${year - 1}`),
         ]);
 
-  return dedupeEditions(await hydrate([...new Set(found.flat())].slice(0, 100)));
+  const albums = await hydrate([...new Set(found.flat())].slice(0, 100));
+  return dropBackgroundNoise(dedupeEditions(albums));
 }
 
 // -------------------------------------------------------------- projections
 
 const albumItem = (album: SpotifyAlbum, rank?: number): MusicItem => ({
   id: album.id,
+  albumId: album.id,
   title: album.name,
   artist: album.artists[0]?.name ?? "Unknown Artist",
   image: album.images[0]?.url,
@@ -228,6 +254,7 @@ const trackItem = (
   rank?: number,
 ): MusicItem => ({
   id: track.id,
+  albumId: (track.album ?? album)?.id,
   title: track.name,
   artist: track.artists[0]?.name ?? "Unknown Artist",
   image: (track.album ?? album)?.images?.[0]?.url,
@@ -236,9 +263,6 @@ const trackItem = (
 
 const byPopularity = (a: { popularity?: number }, b: { popularity?: number }) =>
   (b.popularity ?? 0) - (a.popularity ?? 0);
-
-/** Enough entries to fill a scrolling row without it looking broken. */
-const MIN_ROW = 8;
 
 /** Recent releases, most popular first.
  *
@@ -279,17 +303,40 @@ export async function getTopAlbums(genre: Genre = "all"): Promise<MusicItem[]> {
     .map((album, i) => albumItem(album, i + 1));
 }
 
+/** The songs with the highest popularity right now.
+ *
+ *  Spotify's own hit playlists (Today's Top Hits and the rest) are hand-picked
+ *  and answer 404 to app tokens, so their order can't be copied. Popularity is
+ *  the nearest honest measure. Two things keep the pool wide enough:
+ *    1. "all" searches every genre. It used to search only `genre:pop`, which
+ *       left out Latin, dance and rap hits however big they were.
+ *    2. it reaches back two years and three pages, because hits outlive the
+ *       year they were released in. */
 export async function getTopSongs(genre: Genre = "all"): Promise<MusicItem[]> {
   const year = new Date().getFullYear();
-  const query =
-    genre === "all" ? `genre:pop year:${year}` : `genre:${genre} year:${year}`;
+  const years = `year:${year - 2}-${year}`;
+  const query = genre === "all" ? years : `genre:${genre} ${years}`;
 
-  const results = await api<{ tracks: { items: SpotifyTrack[] } }>(
-    search(query, "track"),
+  const pages = await Promise.all(
+    [0, 50, 100].map((offset) =>
+      api<{ tracks: { items: SpotifyTrack[] } }>(
+        search(query, "track", 50, offset),
+      ),
+    ),
   );
 
-  return [...(results?.tracks?.items ?? [])]
-    .sort(byPopularity)
+  // Singles come back once per release, so keep the most popular copy.
+  const best = new Map<string, SpotifyTrack>();
+  for (const track of pages
+    .flatMap((p) => p?.tracks?.items ?? [])
+    .sort(byPopularity)) {
+    const key = `${track.artists[0]?.name}|${track.name}`.toLowerCase();
+    if (!best.has(key)) best.set(key, track);
+  }
+
+  const songs = await dropBackgroundNoise([...best.values()]);
+  return songs
+    .slice(0, 50)
     .map((track, i) => trackItem(track, undefined, i + 1));
 }
 
@@ -315,6 +362,16 @@ export async function getArtistTopTracks(id: string): Promise<SpotifyTrack[]> {
     `artists/${id}/top-tracks?market=${MARKET}`,
   );
   return res?.tracks ?? [];
+}
+
+/** How many tracks each album has, where Spotify knows. */
+export async function getTrackCounts(
+  ids: string[],
+): Promise<Map<string, number>> {
+  const albums = await hydrate([...new Set(ids)]);
+  return new Map(
+    albums.flatMap((a) => (a.total_tracks ? [[a.id, a.total_tracks]] : [])),
+  );
 }
 
 // ------------------------------------------------------------- global search

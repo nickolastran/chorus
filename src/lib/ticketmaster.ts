@@ -4,17 +4,17 @@
 // without TICKETMASTER_API_KEY the app renders an empty state rather than
 // failing, so the rest of the platform works before you have one.
 
+import { FIXTURES } from "@/lib/fixtures/flag";
 import { Concert } from "@/types";
 
 export const hasTicketmasterKey = () =>
-  Boolean(process.env.TICKETMASTER_API_KEY);
+  FIXTURES || Boolean(process.env.TICKETMASTER_API_KEY);
 
 interface TmEvent {
   id: string;
   name: string;
   url: string;
   dates?: { start?: { localDate?: string } };
-  images?: { url: string; width: number }[];
   _embedded?: {
     venues?: { name?: string; city?: { name?: string } }[];
   };
@@ -24,6 +24,13 @@ export async function getConcerts(
   keyword?: string,
   city?: string,
 ): Promise<Concert[]> {
+  if (process.env.NODE_ENV !== "production" && FIXTURES) {
+    const { concerts } = await import("@/lib/fixtures/data");
+    const has = (value: string | null, q?: string) =>
+      !q || (value ?? "").toLowerCase().includes(q.toLowerCase());
+    return concerts.filter((c) => has(c.name, keyword) && has(c.city, city));
+  }
+
   const key = process.env.TICKETMASTER_API_KEY;
   if (!key) return [];
 
@@ -51,8 +58,6 @@ export async function getConcerts(
 
   return events.map((e) => {
     const venue = e._embedded?.venues?.[0];
-    // Widest image wins; Ticketmaster returns a dozen crops per event.
-    const image = [...(e.images ?? [])].sort((a, b) => b.width - a.width)[0];
     return {
       id: e.id,
       name: e.name,
@@ -60,7 +65,6 @@ export async function getConcerts(
       date: e.dates?.start?.localDate ?? null,
       venue: venue?.name ?? null,
       city: venue?.city?.name ?? null,
-      image: image?.url,
     };
   });
 }
