@@ -1,145 +1,191 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
-import { X } from "lucide-react";
-import { Input } from "@/components/ui/input";
+import { useState, useTransition } from "react";
+import { Artwork } from "@/components/artwork";
+import { Combobox } from "@/components/combobox";
+import { RollingNumber } from "@/components/rolling-number";
+import { Button } from "@/components/ui/button";
 import { removeTopAlbum, setTopAlbum } from "@/lib/actions";
+import { suggestFrom, type Suggestion } from "@/lib/suggest";
+import { cn } from "@/lib/utils";
+import { UNDO_WINDOW, useDelayed } from "@/lib/use-delayed";
 import { TopAlbum } from "@/types";
 
-interface Hit {
-  id: string;
-  name: string;
-  artist: string;
-  image: string;
-}
+type Choice = Pick<
+  TopAlbum,
+  "album_id" | "album_name" | "artist_name" | "image_url"
+>;
 
-/** Pick a slot, search, click a result. Debounced by hand rather than pulling
- *  in a query library for one input. */
+const load = suggestFrom("/api/albums");
+
+/** Five numbered places. A choice shows at once and goes back if it doesn't
+ *  save; an album taken out can be put back for a few seconds. */
 export function TopAlbumsEditor({ initial }: { initial: TopAlbum[] }) {
-  const router = useRouter();
-  const [slot, setSlot] = useState<number | null>(null);
-  const [hits, setHits] = useState<Hit[]>([]);
-  const [searching, setSearching] = useState(false);
+  const [picks, setPicks] = useState<Record<number, Choice | undefined>>(() =>
+    Object.fromEntries(initial.map((a) => [a.position, a])),
+  );
+  const [choosing, setChoosing] = useState<number | null>(null);
+  const [removed, setRemoved] = useState<number | null>(null);
+  const [error, setError] = useState<{ n: number; text: string } | null>(null);
   const [, startTransition] = useTransition();
+  const removing = useDelayed();
 
-  const byPosition = new Map(initial.map((a) => [a.position, a]));
+  const put = (n: number, pick: Choice | undefined) =>
+    setPicks((all) => ({ ...all, [n]: pick }));
+  const count = [1, 2, 3, 4, 5].filter((n) => picks[n] && n !== removed).length;
 
-  // A ref, not a local: a plain `let` is re-created every render, so the
-  // previous timeout would never actually be cleared.
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const onSearch = (value: string) => {
-    clearTimeout(timer.current);
-    if (value.trim().length < 2) return setHits([]);
-    setSearching(true);
-    timer.current = setTimeout(async () => {
-      const res = await fetch(`/api/albums?q=${encodeURIComponent(value)}`);
-      const data = await res.json();
-      setHits(data.albums ?? []);
-      setSearching(false);
-    }, 300);
-  };
-
-  const choose = (hit: Hit) => {
-    if (slot == null) return;
+  const choose = (n: number, hit: Suggestion) => {
+    const before = picks[n];
+    const pick = {
+      album_id: hit.id,
+      album_name: hit.title,
+      artist_name: hit.detail ?? "",
+      image_url: hit.image ?? null,
+    };
+    // Filling a place that is being emptied replaces the removal.
+    if (removed === n) removing.cancel();
+    if (removed === n) setRemoved(null);
+    setError(null);
+    setChoosing(null);
+    put(n, pick);
     const form = new FormData();
-    form.set("album_id", hit.id);
-    form.set("album_name", hit.name);
-    form.set("artist_name", hit.artist);
-    form.set("image_url", hit.image);
+    Object.entries(pick).forEach(([k, v]) => form.set(k, v ?? ""));
     startTransition(async () => {
-      await setTopAlbum(slot, form);
-      setSlot(null);
-      setHits([]);
-      router.refresh();
+      const res = await setTopAlbum(n, form).catch(() => ({
+        error: "offline",
+      }));
+      if (!("error" in res)) return;
+      put(n, before);
+      setError({ n, text: "That didn't save, so we put it back. Try again." });
     });
   };
 
-  return (
-    <div className="space-y-5">
-      <div className="grid grid-cols-5 gap-3">
-        {[1, 2, 3, 4, 5].map((position) => {
-          const album = byPosition.get(position);
-          return (
-            <div key={position} className="relative">
-              <button
-                type="button"
-                onClick={() => setSlot(slot === position ? null : position)}
-                className={`relative aspect-square w-full overflow-hidden rounded-xl border-2 bg-[#1A1A1A] transition-colors ${
-                  slot === position
-                    ? "border-purple-500"
-                    : "border-white/5 hover:border-white/20"
-                }`}
-                aria-label={`Set album ${position}`}
-              >
-                {album?.image_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={album.image_url}
-                    alt={album.album_name}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <span className="text-2xl font-black text-white/20">{position}</span>
-                )}
-              </button>
+  const remove = (n: number) => {
+    const before = picks[n];
+    removing.flush();
+    setError(null);
+    setChoosing(null);
+    setRemoved(n);
+    removing.start(async () => {
+      const res = await removeTopAlbum(n).catch(() => ({ error: "offline" }));
+      setRemoved((now) => (now === n ? null : now));
+      if ("error" in res) {
+        put(n, before);
+        setError({ n, text: "That didn't come out. Try again." });
+      } else put(n, undefined);
+    }, UNDO_WINDOW);
+  };
 
-              {album && (
-                <button
-                  type="button"
-                  aria-label={`Remove album ${position}`}
-                  onClick={() =>
-                    startTransition(async () => {
-                      await removeTopAlbum(position);
-                      router.refresh();
-                    })
-                  }
-                  className="absolute -top-2 -right-2 rounded-full bg-black p-1 text-white/70 ring-1 ring-white/20 hover:text-red-400"
+  return (
+    <div>
+      <div className="mb-4 flex items-center gap-4">
+        <p role="status" className="text-lg font-bold">
+          <RollingNumber value={count} /> of 5
+        </p>
+        <div aria-hidden className="flex gap-1">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <span key={n} className="h-3 w-6 border-[1.5px] border-ink">
+              <span
+                className={cn(
+                  "block h-full origin-left bg-ink transition-transform duration-200 ease-out",
+                  n > count && "scale-x-0",
+                )}
+              />
+            </span>
+          ))}
+        </div>
+      </div>
+      <ol className="border-b border-ink/20">
+        {[1, 2, 3, 4, 5].map((n) => {
+          const pick = n === removed ? undefined : picks[n];
+          return (
+            <li key={n} className="border-t border-ink/20 py-3">
+              <div className="flex min-h-14 flex-wrap items-center gap-x-4">
+                <span className="w-6 text-xl font-extrabold font-stretch-expanded">
+                  {n}
+                </span>
+                {pick && (
+                  <Artwork
+                    src={pick.image_url}
+                    title={pick.album_name}
+                    sizes="56px"
+                    className="w-14 shrink-0 lg:rounded-[4px]"
+                  />
+                )}
+                <p className="min-w-0 flex-1 leading-snug">
+                  {pick ? (
+                    <>
+                      <span className="line-clamp-2 font-semibold wrap-anywhere">
+                        {pick.album_name}
+                      </span>
+                      <span className="block truncate text-sm text-quiet">
+                        {pick.artist_name}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-quiet">
+                      {n === removed ? "Removed" : "Empty"}
+                    </span>
+                  )}
+                </p>
+                <div
+                  className={cn(
+                    "-mx-2 flex",
+                    pick && "max-sm:w-full max-sm:pl-10",
+                  )}
                 >
-                  <X className="h-3 w-3" />
-                </button>
+                  {n === removed ? (
+                    <Button
+                      variant="quiet"
+                      onClick={() => {
+                        removing.cancel();
+                        setRemoved(null);
+                      }}
+                    >
+                      Undo
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="quiet"
+                      aria-expanded={choosing === n}
+                      aria-label={
+                        pick ? `Change number ${n}` : `Choose number ${n}`
+                      }
+                      onClick={() => setChoosing(choosing === n ? null : n)}
+                    >
+                      {pick ? "Change" : "Choose"}
+                    </Button>
+                  )}
+                  {pick && (
+                    <Button
+                      variant="quiet"
+                      aria-label={`Remove ${pick.album_name}`}
+                      onClick={() => remove(n)}
+                    >
+                      Remove
+                    </Button>
+                  )}
+                </div>
+              </div>
+              {error?.n === n && (
+                <p role="alert" className="mt-2 text-red">
+                  {error.text}
+                </p>
               )}
-            </div>
+              {choosing === n && (
+                <Combobox
+                  autoFocus
+                  label={`Album for number ${n}`}
+                  placeholder="Album or artist"
+                  load={load}
+                  onPick={(hit) => choose(n, hit)}
+                  className="mt-3 mb-1"
+                />
+              )}
+            </li>
           );
         })}
-      </div>
-
-      {slot != null && (
-        <div className="space-y-3 rounded-xl border border-white/10 bg-[#111] p-4">
-          <p className="text-sm font-bold">Search an album for slot {slot}</p>
-          <Input
-            autoFocus
-            placeholder="Album or artist…"
-            onChange={(e) => onSearch(e.target.value)}
-            className="h-11 border-white/10 bg-[#121212]"
-          />
-          {searching && <p className="text-xs text-muted-foreground">Searching…</p>}
-          <ul className="space-y-1">
-            {hits.map((hit) => (
-              <li key={hit.id}>
-                <button
-                  type="button"
-                  onClick={() => choose(hit)}
-                  className="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-white/5"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={hit.image}
-                    alt=""
-                    className="h-10 w-10 rounded object-cover"
-                  />
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-bold">{hit.name}</span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      {hit.artist}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      </ol>
     </div>
   );
 }

@@ -8,96 +8,127 @@ import { Textarea } from "@/components/ui/textarea";
 import { updateProfile } from "@/lib/actions";
 import { Profile } from "@/types";
 
+type Problem = { field?: string | null; error: string };
+
 export function ProfileForm({ profile }: { profile: Profile }) {
   const router = useRouter();
-  const [error, setError] = useState<string | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
   const [saved, setSaved] = useState(false);
   const [pending, startTransition] = useTransition();
 
-  const onSubmit = (formData: FormData) => {
-    setError(null);
+  const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const values = new FormData(form);
+    setProblem(null);
     setSaved(false);
     startTransition(async () => {
-      const res = await updateProfile(formData);
-      if (res?.error) setError(res.error);
-      else {
-        setSaved(true);
-        router.refresh();
+      const res = await updateProfile(values).catch(() => ({
+        field: null,
+        error: "Chorus couldn't be reached.",
+      }));
+      if ("error" in res && res.error) {
+        setProblem(res as Problem);
+        const field = form.elements.namedItem(res.field ?? "");
+        if (field instanceof HTMLElement) field.focus();
+        return;
       }
+      setSaved(true);
+      router.refresh();
     });
   };
 
+  const props = (name: string, hint?: boolean) => ({
+    id: name,
+    name,
+    "aria-invalid": problem?.field === name,
+    "aria-describedby":
+      problem?.field === name
+        ? `${name}-error`
+        : hint
+          ? `${name}-hint`
+          : undefined,
+  });
+  const complaint = (name: string) =>
+    problem?.field === name && (
+      <p id={`${name}-error`} role="alert" className="mt-2 text-red">
+        {problem.error}
+      </p>
+    );
+
   return (
-    <form action={onSubmit} className="space-y-5">
+    <form
+      onSubmit={onSubmit}
+      onChange={() => setSaved(false)}
+      className="space-y-6"
+    >
       <div>
-        <label htmlFor="username" className="mb-2 block text-sm font-bold">
-          Username
-        </label>
+        <Label htmlFor="username">Username</Label>
         <Input
-          id="username"
-          name="username"
+          {...props("username", true)}
           required
+          autoCapitalize="none"
+          autoComplete="username"
           defaultValue={profile.username}
-          pattern="[a-zA-Z0-9_]{3,24}"
-          title="3-24 characters: letters, numbers, underscore"
-          className="h-11 border-white/10 bg-[#121212]"
         />
-        <p className="mt-1 text-xs text-muted-foreground">
-          Your profile lives at /u/{profile.username}
-        </p>
+        {complaint("username") || (
+          <p id="username-hint" className="mt-2 text-sm text-quiet">
+            Your page is /u/{profile.username}. Changing this breaks old links
+            to it.
+          </p>
+        )}
       </div>
-
       <div>
-        <label htmlFor="display_name" className="mb-2 block text-sm font-bold">
-          Display name
-        </label>
+        <Label htmlFor="display_name">Display name</Label>
         <Input
-          id="display_name"
-          name="display_name"
+          {...props("display_name")}
           maxLength={60}
+          autoComplete="name"
           defaultValue={profile.display_name ?? ""}
-          className="h-11 border-white/10 bg-[#121212]"
         />
+        {complaint("display_name")}
       </div>
-
       <div>
-        <label htmlFor="bio" className="mb-2 block text-sm font-bold">
-          Bio
-        </label>
+        <Label htmlFor="bio">Bio</Label>
         <Textarea
-          id="bio"
-          name="bio"
+          {...props("bio", true)}
           maxLength={300}
           defaultValue={profile.bio ?? ""}
-          placeholder="Tell people what you listen to."
-          className="border-white/10 bg-[#121212]"
         />
+        {complaint("bio") || (
+          <p id="bio-hint" className="mt-2 text-sm text-quiet">
+            Up to 300 characters.
+          </p>
+        )}
       </div>
-
       <div>
-        <label htmlFor="avatar_url" className="mb-2 block text-sm font-bold">
-          Avatar URL
-        </label>
+        <Label htmlFor="avatar_url">Picture address</Label>
         <Input
-          id="avatar_url"
-          name="avatar_url"
+          {...props("avatar_url", true)}
           type="url"
           defaultValue={profile.avatar_url ?? ""}
-          placeholder="https://…"
-          className="h-11 border-white/10 bg-[#121212]"
         />
+        <p id="avatar_url-hint" className="mt-2 text-sm text-quiet">
+          A link to an image that is already online, starting with https://
+        </p>
       </div>
-
-      {error && <p className="text-sm text-red-400">{error}</p>}
-      {saved && !error && <p className="text-sm text-emerald-400">Profile saved.</p>}
-
-      <Button
-        type="submit"
-        disabled={pending}
-        className="rounded-full bg-purple-600 font-bold hover:bg-purple-700"
-      >
-        {pending ? "Saving…" : "Save profile"}
-      </Button>
+      {problem && !problem.field && (
+        <p role="alert" className="text-red">
+          Your profile didn&apos;t save. {problem.error}
+        </p>
+      )}
+      <div className="flex items-center gap-4">
+        <Button type="submit" variant="primary" disabled={pending}>
+          {pending ? "Saving" : "Save profile"}
+        </Button>
+        <p role="status" className="font-semibold">
+          {saved && "Profile saved"}
+        </p>
+      </div>
     </form>
   );
 }
+
+const Label = (props: React.ComponentProps<"label">) => (
+  <label {...props} className="mb-2 block font-semibold" />
+);
