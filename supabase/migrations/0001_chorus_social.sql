@@ -24,9 +24,12 @@ begin
   values (
     new.id,
     lower(
-      coalesce(
-        nullif(regexp_replace(split_part(new.email, '@', 1), '[^a-zA-Z0-9_]', '', 'g'), ''),
-        'listener'
+      left(
+        coalesce(
+          nullif(regexp_replace(split_part(new.email, '@', 1), '[^a-zA-Z0-9_]', '', 'g'), ''),
+          'listener'
+        ),
+        20
       )
     ) || substr(md5(new.id::text), 1, 4)
   );
@@ -172,9 +175,12 @@ create policy "own top album write"   on public.top_albums for all
 insert into public.profiles (id, username)
 select u.id,
        lower(
-         coalesce(
-           nullif(regexp_replace(split_part(u.email, '@', 1), '[^a-zA-Z0-9_]', '', 'g'), ''),
-           'listener'
+         left(
+           coalesce(
+             nullif(regexp_replace(split_part(u.email, '@', 1), '[^a-zA-Z0-9_]', '', 'g'), ''),
+             'listener'
+           ),
+           20
          )
        ) || substr(md5(u.id::text), 1, 4)
 from auth.users u

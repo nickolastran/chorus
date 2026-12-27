@@ -72,4 +72,31 @@ begin
   assert (select count(*) from public.comments where entry_id = e) = 0, 'comments not cascaded';
 end $$;
 
+
+-- A long address still gets a username inside the 24-character limit.
+insert into auth.users (email) values ('a.very.long.address.for.one.person@example.com');
+do $$ begin
+  assert (select max(char_length(username)) from public.profiles) <= 24, 'username too long';
+end $$;
+
+-- A picture can only be stored under your own id.
+do $$
+declare
+  me uuid := (select id from public.profiles order by username limit 1);
+  other uuid := (select id from public.profiles order by username desc limit 1);
+begin
+  perform set_config('request.jwt.claim.sub', me::text, true);
+  set local role authenticated;
+  insert into storage.objects (bucket_id, name) values ('avatars', me || '/avatar');
+  begin
+    insert into storage.objects (bucket_id, name) values ('avatars', other || '/avatar');
+    raise exception 'stored a picture for somebody else';
+  exception when insufficient_privilege then null; end;
+  begin
+    insert into storage.objects (bucket_id, name) values ('avatars', me || '/something-else');
+    raise exception 'stored a second file';
+  exception when insufficient_privilege then null; end;
+  reset role;
+end $$;
+
 select 'ALL SCHEMA CHECKS PASSED' as result;
