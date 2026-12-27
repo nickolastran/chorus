@@ -1,8 +1,7 @@
 # Chorus — setup
 
-The app runs right now, but only the Discover pages have data. Reviews,
-profiles, follows and feeds all read tables that don't exist in your Supabase
-project yet. This is the whole list of what's left.
+Discover works with just the Spotify keys. Accounts, reviews, follows, feeds
+and profile pictures need the Supabase steps below.
 
 ---
 
@@ -15,6 +14,11 @@ Everything social is blocked on this. It takes about a minute.
 3. Open `supabase/migrations/0001_chorus_social.sql` in this repo, copy the
    **entire** file, paste it into the editor
 4. Click **Run** (or Ctrl+Enter)
+5. Do the same with `supabase/migrations/0002_avatars.sql`, which adds storage
+   for profile pictures
+
+Supabase warns about "destructive operations" because the scripts replace
+their own access rules. They never drop a table or delete a row.
 
 You should see `Success. No rows returned`. Some `NOTICE: ... does not exist,
 skipping` lines are expected — the script drops old policies before recreating
@@ -55,8 +59,9 @@ ran it. So after step 1:
 - Existing accounts already have profiles
 - New signups get one automatically
 
-Your username is generated from your email (`nick@…` → `nick8f2c`). Change it
-at **/settings** — that also changes your profile URL.
+New accounts go to **/welcome** to add a photo, a name and a username. Anyone
+who skips it gets a username made from their email (`nick@…` → `nick8f2c`), and
+can change it at **/settings** — that also changes the profile URL.
 
 ---
 
@@ -65,24 +70,27 @@ at **/settings** — that also changes your profile URL.
 If signup seems to hang or login fails right after registering, email
 confirmation is on and you never clicked the link.
 
-**Dashboard → Authentication → Sign In / Providers → Email**
+**Dashboard → Authentication → Sign In / Providers → User Signups**
 
 - Leave **Confirm email** ON for production
 - Turn it OFF while developing, so test accounts work instantly
 
 ---
 
-## 4. Concerts (optional)
+## 4. Events (optional)
 
-`/concerts` shows an empty state until you add a key.
+`/events` says listings are switched off until you add a key.
 
-1. Sign up at **https://developer.ticketmaster.com/**
-2. Create an app; copy the **Consumer Key**
-3. In `.env.local`, uncomment and fill the line at the bottom:
+1. Make a free account at **https://serpapi.com/users/sign_up?plan=free**
+2. Copy your key from **https://serpapi.com/manage-api-key**
+3. Add it to `.env.local`:
    ```
-   TICKETMASTER_API_KEY=your_key_here
+   SERPAPI_KEY=your_key_here
    ```
 4. Restart the dev server — env vars are only read at boot
+
+The free plan is 250 searches a month. Each city or artist is looked up at most
+once a day per tab (concerts, festivals, raves), however many people ask.
 
 ---
 
@@ -92,7 +100,7 @@ After step 1, with `npm run dev` running:
 
 1. Sign up or log in
 2. Search an album in the header → open it
-3. Give it stars, write a review, **Save to diary**
+3. Give it stars, write a review, **Save review**
 4. Visit **/feed** — your entry should be there
 5. Click through to the review page — like it, comment on it, copy the
    share link and open it in a private window (it should render logged out)
@@ -109,7 +117,7 @@ terminal.
 ```bash
 npm run dev          # develop
 npm run build        # production build
-npm run test:schema  # apply the migration to a throwaway Postgres and
+npm run test:schema  # apply the migrations to a throwaway Postgres and
                      # assert its constraints (needs local postgres 15)
 ```
 

@@ -7,7 +7,7 @@ listeners to see what they're playing. Album and artist data comes from the
 Spotify Web API; everything social lives in Supabase.
 
 **New here?** Read [SETUP.md](./SETUP.md) — the app won't have any social data
-until you run one SQL migration.
+until you run two SQL migrations.
 
 ---
 
@@ -37,8 +37,10 @@ columns from half a star to five. Yours drops in when you rate.
 **Search** — albums, artists, people and songs in a single query, with
 suggestions as you type and full keyboard control.
 
-**Concerts** — upcoming shows via the Ticketmaster Discovery API, listed by
-date. Optional; without a key the page says listings are switched off.
+**Charts** — the top 100 albums and songs in 43 countries, from Apple Music.
+
+**Events** — concerts, festivals and raves by city or artist, from Google's listings via
+SerpApi. Optional; without a key the page says listings are switched off.
 
 **Themes** — follows the device, with a switch in settings.
 
@@ -57,7 +59,8 @@ bounced a logged-out visitor to the login screen wouldn't be shareable, so only
 | Styling | Tailwind CSS v4 |
 | Database & auth | Supabase (Postgres + row-level security) |
 | Music data | Spotify Web API (client credentials) |
-| Events | Ticketmaster Discovery API *(optional)* |
+| Charts | Apple Music RSS feed |
+| Events | SerpApi Google Events *(optional)* |
 | Type | Archivo and Literata, self-hosted via `@fontsource-variable` |
 
 ---
@@ -77,14 +80,14 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon key>
 SPOTIFY_CLIENT_ID=<id>
 SPOTIFY_CLIENT_SECRET=<secret>
 
-# Optional — enables /concerts
-TICKETMASTER_API_KEY=
+# Optional — enables /events
+SERPAPI_KEY=
 
 # Optional — where the site is hosted, so shared links show their picture
 NEXT_PUBLIC_SITE_URL=
 ```
 
-Finally, run `supabase/migrations/0001_chorus_social.sql` against your Supabase
+Finally, run the files in `supabase/migrations/`, in order, against your Supabase
 project. Full walkthrough in [SETUP.md](./SETUP.md).
 
 ### Without any keys
@@ -127,7 +130,8 @@ npm run test:schema  # apply the migration to a throwaway Postgres and
 | `/u/[username]` | public | Profile |
 | `/u/[username]/library` | public | Music diary, grouped by month |
 | `/search?q=` | public | Albums, artists, people, songs |
-| `/concerts` | public | Ticketmaster listings |
+| `/charts?country=` | public | Top 100 albums and songs |
+| `/events` | public | Concerts, festivals and raves by city or artist |
 
 ---
 
@@ -144,7 +148,8 @@ src/
 ├── components/         feature components + ui/ primitives
 ├── lib/
 │   ├── spotify.ts      token handling, discovery, search
-│   ├── ticketmaster.ts concerts (key optional)
+│   ├── charts.ts       top 100s, matched to Spotify on click
+│   ├── events.ts       concerts, festivals, raves (key optional)
 │   ├── queries.ts      every database read
 │   ├── actions.ts      every database write, validated server-side
 │   ├── session.ts      current user + profile
