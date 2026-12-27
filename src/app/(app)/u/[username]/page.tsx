@@ -88,6 +88,7 @@ export default async function ProfilePage({ params }: Props) {
         ) : (
           <FollowButton
             targetId={profile.id}
+            name={who}
             following={following}
             signedIn={Boolean(userId)}
           />

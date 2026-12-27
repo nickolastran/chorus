@@ -4,13 +4,16 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { toggleFollow } from "@/lib/actions";
+import { toast } from "@/lib/toast";
 
 export function FollowButton({
   targetId,
+  name,
   following,
   signedIn,
 }: {
   targetId: string;
+  name: string;
   following: boolean;
   signedIn: boolean;
 }) {
@@ -27,8 +30,10 @@ export function FollowButton({
     setIsFollowing(!before);
     startTransition(async () => {
       const res = await toggleFollow(targetId).catch(() => null);
-      if (typeof res?.following === "boolean")
+      if (typeof res?.following === "boolean") {
+        toast(res.following ? `You follow ${name}` : `You unfollowed ${name}`);
         return setIsFollowing(res.following);
+      }
       setIsFollowing(before);
       setFailed(true);
     });

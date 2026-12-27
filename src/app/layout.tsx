@@ -3,6 +3,7 @@ import "@fontsource-variable/archivo/wdth.css";
 import "@fontsource-variable/literata";
 import "./globals.css";
 import { MotionSettings } from "@/components/motion-settings";
+import { Toaster } from "@/components/toaster";
 import { applyTheme } from "@/lib/theme";
 
 export const metadata: Metadata = {
@@ -27,7 +28,10 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: applyTheme }} />
       </head>
       <body>
-        <MotionSettings>{children}</MotionSettings>
+        <MotionSettings>
+          {children}
+          <Toaster />
+        </MotionSettings>
       </body>
     </html>
   );

@@ -16,6 +16,7 @@ import { formatDay, today } from "@/lib/dates";
 import { useDraft } from "@/lib/draft";
 import { UNDO_WINDOW, useDelayed } from "@/lib/use-delayed";
 import { enter, exit } from "@/lib/motion";
+import { toast } from "@/lib/toast";
 import { EntryDetail } from "@/types";
 
 /** What gets denormalised onto the entry, so feeds never re-hit Spotify. */
@@ -59,7 +60,6 @@ export function AlbumView({
   const [held, setHeld] = useState<number | null>(null);
   const [writing, setWriting] = useState(false);
   const [removed, setRemoved] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, startSaving] = useTransition();
   const [, startRating] = useTransition();
@@ -101,7 +101,6 @@ export function AlbumView({
 
   const rate = (next: number | null) => {
     setError(null);
-    setNotice(null);
     setLocal(next);
     if (next != null) setWriting(true);
     if (!signedIn) return setDraft({ ...draft, rating: next });
@@ -140,7 +139,10 @@ export function AlbumView({
       if ("error" in res) return setError(`That didn't save. ${res.error}`);
       setDraft(null);
       setWriting(false);
-      setNotice(body.trim() ? "Review saved" : "Saved to diary");
+      toast(body.trim() ? "Review saved" : "Saved to diary", {
+        label: "See the feed",
+        href: "/feed",
+      });
     });
   };
 
@@ -158,7 +160,6 @@ export function AlbumView({
     setRemoved(true);
     setLocal(undefined);
     setWriting(false);
-    setNotice(null);
     removing.start(() => {
       startSaving(async () => {
         const res = await deleteEntry(entry.id, album.album_id).catch(() => ({
@@ -283,9 +284,7 @@ export function AlbumView({
       key: "saved",
       content: (
         <div className="flex flex-wrap items-center justify-between gap-x-6">
-          <p role="status" className={notice ? "font-bold" : undefined}>
-            {notice ?? `In your diary for ${formatDay(saved.listened_on)}`}
-          </p>
+          <p>In your diary for {formatDay(saved.listened_on)}</p>
           <div className="-mx-2 flex flex-wrap gap-x-2">
             <Button variant="quiet" onClick={() => setWriting(true)}>
               {saved.body ? "Edit review" : "Write a review"}

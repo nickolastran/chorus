@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { removeTopAlbum, setTopAlbum } from "@/lib/actions";
 import { suggestFrom, type Suggestion } from "@/lib/suggest";
 import { cn } from "@/lib/utils";
+import { toast } from "@/lib/toast";
 import { UNDO_WINDOW, useDelayed } from "@/lib/use-delayed";
 import { TopAlbum } from "@/types";
 
@@ -54,7 +55,8 @@ export function TopAlbumsEditor({ initial }: { initial: TopAlbum[] }) {
       const res = await setTopAlbum(n, form).catch(() => ({
         error: "offline",
       }));
-      if (!("error" in res)) return;
+      if (!("error" in res))
+        return toast(`${pick.album_name} is your number ${n}`);
       put(n, before);
       setError({ n, text: "That didn't save, so we put it back. Try again." });
     });
