@@ -10,11 +10,14 @@ export function Tabs({
   label,
   current,
   items,
+  prefetch,
 }: {
   label: string;
   /** The href of the view being shown. */
   current: string;
   items: { href: string; label: string }[];
+  /** false when loading a view early would cost something. */
+  prefetch?: false;
 }) {
   const [shown, go] = useOptimisticLink(current);
   return (
@@ -25,6 +28,7 @@ export function Tabs({
           <Link
             key={item.href}
             href={item.href}
+            prefetch={prefetch}
             onNavigate={(e) => go(e, item.href)}
             aria-current={active ? "page" : undefined}
             className={`relative flex min-h-11 items-center ${

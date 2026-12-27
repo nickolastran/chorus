@@ -45,6 +45,8 @@ export interface MusicItem {
   id: string;
   // The album page to open. A song goes to the album it is on.
   albumId?: string;
+  // Where to go instead, when the album still has to be looked up.
+  href?: string;
   title: string;
   artist: string;
   // Spotify occasionally returns an album with no artwork; the UI guards for it.
@@ -108,7 +110,7 @@ export interface Comment {
   profiles?: Pick<Profile, "username" | "display_name" | "avatar_url">;
 }
 
-export interface Concert {
+export interface Show {
   id: string;
   name: string;
   url: string;

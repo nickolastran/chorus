@@ -22,7 +22,7 @@ export function SiteNav({ profile }: { profile: Profile | null }) {
         <nav aria-label="Main" className="hidden items-center gap-6 md:flex">
           <NavLink href="/dashboard">Discover</NavLink>
           <NavLink href="/feed">Feed</NavLink>
-          <NavLink href="/concerts">Concerts</NavLink>
+          <NavLink href="/events">Events</NavLink>
           {/* Signed out, two more buttons leave no room for the box. */}
           {!profile && (
             <span className="lg:hidden">
