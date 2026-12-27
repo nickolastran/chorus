@@ -6,7 +6,8 @@ const COLUMNS = [
     title: "Explore",
     links: [
       ["Discover", "/dashboard"],
-      ["Concerts", "/concerts"],
+      ["Charts", "/charts"],
+      ["Events", "/events"],
       ["Search", "/search"],
     ],
   },
