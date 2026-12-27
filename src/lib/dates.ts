@@ -70,3 +70,26 @@ export function timeAgo(timestamp: string): string {
   }
   return "just now";
 }
+
+/** The next time a listing's "Sep 10" comes round, as YYYY-MM-DD. `when` may
+ *  spell out the year, and then that wins. A show from the last few days is
+ *  still this year's: it may be on tonight in a time zone behind the server. */
+export function nextDay(
+  day: string | undefined,
+  from: string,
+  when = "",
+): string | null {
+  const [, name, number] =
+    day?.match(/^([A-Z][a-z]{2})[a-z]*\.? (\d{1,2})\b/) ?? [];
+  const month = "JanFebMarAprMayJunJulAugSepOctNovDec".indexOf(name) / 3 + 1;
+  if (!name || month < 1 || month % 1) return null;
+  const on = (year: number) =>
+    `${year}-${String(month).padStart(2, "0")}-${number.padStart(2, "0")}`;
+  const said = `${day} ${when}`.match(/\b20\d{2}\b/)?.[0];
+  const year = Number(from.slice(0, 4));
+  const age = (Date.parse(from) - Date.parse(on(year))) / 86_400_000;
+  // In early January, last week's listings belong to last year.
+  const guess = age > 7 ? year + 1 : age < -358 ? year - 1 : year;
+  const date = on(said ? Number(said) : guess);
+  return isDay(date) ? date : null;
+}

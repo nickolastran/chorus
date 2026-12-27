@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { AuthShell } from "@/components/auth-shell";
 import { GoogleButton } from "@/components/google-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { safeNext } from "@/lib/safe-next";
+import { toast } from "@/lib/toast";
 import { createClient } from "@/utils/supabase/client";
 
 /** What the login service says, in words that help. */
@@ -62,15 +64,16 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       setSentTo(email);
       setLoading(false);
     } else {
+      if (login) toast("Welcome back");
       // The server has to see the new cookies before the next page renders.
       router.refresh();
-      router.push(next);
+      router.push(login ? next : `/welcome?next=${encodeURIComponent(next)}`);
     }
   };
 
   if (sentTo) {
     return (
-      <Shell title="Check your email">
+      <AuthShell title="Check your email">
         <div role="status" className="space-y-4 text-lg">
           <p>
             We sent a link to <strong className="break-all">{sentTo}</strong>.
@@ -85,13 +88,13 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         >
           Use a different email
         </Button>
-      </Shell>
+      </AuthShell>
     );
   }
 
   const verb = login ? "Log in" : "Create an account";
   return (
-    <Shell
+    <AuthShell
       title={verb}
       detail={
         login
@@ -158,28 +161,6 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
           {login ? "Create an account" : "Log in"}
         </Link>
       </p>
-    </Shell>
-  );
-}
-
-function Shell({
-  title,
-  detail,
-  children,
-}: {
-  title: string;
-  detail?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="grid grid-cols-1 gap-x-10 gap-y-7 lg:grid-cols-12 lg:pt-10">
-      <div className="lg:col-span-6">
-        <h1 className="type-title text-[clamp(2.25rem,6vw,5rem)]">{title}</h1>
-        {detail && <p className="mt-4 max-w-md text-lg">{detail}</p>}
-      </div>
-      <div className="max-w-md lg:col-span-5 lg:col-start-8 lg:max-w-none">
-        {children}
-      </div>
-    </div>
+    </AuthShell>
   );
 }

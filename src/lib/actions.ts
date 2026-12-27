@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isDay, today } from "@/lib/dates";
+import { USERNAME, USERNAME_RULE } from "@/lib/username";
+import { Profile } from "@/types";
 import { createClient } from "@/utils/supabase/server";
 
 /** Every mutation below is reachable from the browser, so nothing here trusts
@@ -176,15 +178,20 @@ export async function toggleFollow(targetId: string) {
 
 // ----------------------------------------------------------------- profile
 
-export async function updateProfile(formData: FormData) {
+/** Accepts what the browser sends after shrinking: small, and one of these. */
+const PHOTO_TYPES = ["image/webp", "image/png", "image/jpeg"];
+const PHOTO_LIMIT = 1024 * 1024;
+
+/** `photo` is a new picture, or "none" to take it away. A field that isn't in
+ *  the form keeps its value, so a shorter form can't wipe what it leaves out. */
+export async function updateProfile(
+  formData: FormData,
+): Promise<{ ok: true } | { field: string; error: string }> {
   const { supabase, user } = await requireUser();
 
   const username = str(formData, "username").toLowerCase();
-  if (!/^[a-z0-9_]{3,24}$/.test(username)) {
-    return {
-      field: "username",
-      error: "Use 3 to 24 letters, numbers or underscores.",
-    };
+  if (!USERNAME.test(username)) {
+    return { field: "username", error: USERNAME_RULE };
   }
 
   const display_name = str(formData, "display_name");
@@ -197,25 +204,59 @@ export async function updateProfile(formData: FormData) {
     return { field: "bio", error: "Keep it to 300 characters." };
   }
 
-  const { error } = await supabase
-    .from("profiles")
-    .update({
-      username,
-      display_name: display_name || null,
-      bio: bio || null,
-      avatar_url: str(formData, "avatar_url") || null,
-    })
-    .eq("id", user.id);
+  const photo = formData.get("photo");
+  const changes: Partial<Profile> = {
+    username,
+    display_name: display_name || null,
+  };
+  if (formData.has("bio")) changes.bio = bio || null;
+  if (photo === "none") changes.avatar_url = null;
 
-  if (error) {
+  const save = async () => {
+    const { error } = await supabase
+      .from("profiles")
+      .update(changes)
+      .eq("id", user.id);
+    if (!error) return null;
     return error.code === "23505"
       ? { field: "username", error: "Someone already has that username." }
-      : { field: null, error: error.message };
+      : { field: "form", error: error.message };
+  };
+
+  // The words first: a taken username shouldn't cost them an upload.
+  const refused = await save();
+  if (refused) return refused;
+
+  const files = supabase.storage.from("avatars");
+  const path = `${user.id}/avatar`;
+  if (photo === "none") {
+    // The profile has let go of it already, so a failure here shows nowhere.
+    await files.remove([path]);
+  } else if (photo instanceof File) {
+    const failed = {
+      field: "photo",
+      error:
+        "Your photo didn't upload, but the rest is saved. Try again, or carry on without it.",
+    };
+    if (!PHOTO_TYPES.includes(photo.type) || photo.size > PHOTO_LIMIT)
+      return failed;
+    const { error } = await files.upload(path, photo, {
+      upsert: true,
+      contentType: photo.type,
+    });
+    if (error) {
+      console.error(`Photo upload failed: ${error.message}`);
+      return failed;
+    }
+    // Same address every time, so a new query makes browsers fetch it again.
+    const { publicUrl } = files.getPublicUrl(path).data;
+    changes.avatar_url = `${publicUrl}?v=${Date.now()}`;
+    if (await save()) return failed;
   }
 
   revalidatePath("/settings");
   revalidatePath(`/u/${username}`);
-  return { ok: true, username };
+  return { ok: true };
 }
 
 export async function setTopAlbum(position: number, formData: FormData) {
@@ -261,5 +302,4 @@ export async function removeTopAlbum(position: number) {
 export async function signOut() {
   const supabase = await createClient();
   await supabase.auth.signOut();
-  redirect("/login");
 }

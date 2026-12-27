@@ -12,7 +12,7 @@ import {
 
 // Discover, album, artist, review, profile and search pages stay public on
 // purpose — a shareable review link has to open for someone who isn't signed in.
-const PRIVATE_PREFIXES = ["/feed", "/settings"];
+const PRIVATE_PREFIXES = ["/feed", "/settings", "/welcome"];
 
 export async function proxy(request: NextRequest) {
   // Reassigned by setAll, so refreshed cookies reach the page as well.

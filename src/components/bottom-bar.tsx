@@ -20,7 +20,7 @@ export function BottomBar({ username }: { username: string | null }) {
     { href: "/dashboard", label: "Discover", icon: LayoutGrid },
     { href: "/feed", label: "Feed", icon: Newspaper },
     { href: "/search", label: "Search", icon: Search },
-    { href: "/concerts", label: "Concerts", icon: CalendarDays },
+    { href: "/events", label: "Events", icon: CalendarDays },
     username
       ? { href: `/u/${username}`, label: "Profile", icon: UserRound }
       : { href: "/login", label: "Log in", icon: UserRound },

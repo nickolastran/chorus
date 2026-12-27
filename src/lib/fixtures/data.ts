@@ -3,7 +3,6 @@
 
 import type {
   Comment,
-  Concert,
   Entry,
   Profile,
   SpotifyAlbum,
@@ -786,24 +785,3 @@ export const top_albums: TopAlbum[] = [
     "salt-year",
   ]),
 ];
-
-export const concerts: Concert[] = [
-  ["Ada Finch", 6, "Corn Exchange", "Leeds"],
-  ["Gravemere with Anchorhold", 11, "The Foundry", "Sheffield"],
-  ["Ines Okafor", 19, "Union Chapel", "London"],
-  [
-    "Tomasz Veil Trio: two sets, one table, no phones please",
-    19,
-    "The Blue Stair",
-    "Glasgow",
-  ],
-  ["Carmela Ruiz", 43, "Olympia", "Dublin"],
-  ["The Lowry Exchange", 71, null, "Manchester"],
-].map(([name, ahead, venue, city], i) => ({
-  id: `show-${i + 1}`,
-  name: name as string,
-  url: "https://www.ticketmaster.com/",
-  date: day(-(ahead as number)),
-  venue: venue as string | null,
-  city: city as string | null,
-}));

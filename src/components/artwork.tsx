@@ -34,6 +34,8 @@ export function Artwork({
           fill
           sizes={sizes}
           priority={priority}
+          // Apple's chart covers arrive at the size asked for.
+          unoptimized={src.includes(".mzstatic.com/") || undefined}
           className="object-contain"
         />
       ) : (

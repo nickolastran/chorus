@@ -5,6 +5,8 @@ import { Artwork } from "@/components/artwork";
 import { GenreSelector } from "@/components/genre-selector";
 import { MusicList } from "@/components/music-row";
 import { Button } from "@/components/ui/button";
+import { getChart, type ChartKind } from "@/lib/charts";
+import { HOME } from "@/lib/countries";
 import { asGenre, type Genre } from "@/lib/genres";
 import {
   getNewAlbums,
@@ -40,16 +42,32 @@ export default async function DashboardPage({ searchParams }: Props) {
   );
 }
 
+/** What people here are playing. The chart has no genres, so a genre falls
+ *  back to Spotify's popularity, as does everything if the chart is down. */
+async function popular(kind: ChartKind, genre: Genre) {
+  const { items } =
+    genre === "all" ? await getChart(HOME, kind) : { items: [] };
+  if (items.length > 0) {
+    return {
+      items,
+      more: { href: `/charts?type=${kind}`, label: "See the US top 100" },
+    };
+  }
+  return {
+    items: await (kind === "songs" ? getTopSongs : getTopAlbums)(genre),
+  };
+}
+
 async function Discovery({ genre }: { genre: Genre }) {
   const [newAlbums, newSongs, topSongs, topAlbums] = await Promise.all([
     getNewAlbums(genre),
     getNewSongs(genre),
-    getTopSongs(genre),
-    getTopAlbums(genre),
+    popular("songs", genre),
+    popular("albums", genre),
   ]);
   const [lead, ...rest] = newAlbums;
 
-  if (!lead && topSongs.length === 0) {
+  if (!lead && topSongs.items.length === 0) {
     return (
       <p className="max-w-prose text-lg">
         No releases came back from Spotify. Pick another genre, or try again in
@@ -78,8 +96,8 @@ async function Discovery({ genre }: { genre: Genre }) {
         </section>
       )}
       <div className="grid gap-x-6 gap-y-14 md:grid-cols-3 lg:gap-x-10">
-        <MusicList title="Popular songs" items={topSongs} />
-        <MusicList title="Popular albums" items={topAlbums} />
+        <MusicList title="Popular songs" {...topSongs} />
+        <MusicList title="Popular albums" {...topAlbums} />
         <MusicList title="New songs" items={newSongs} />
       </div>
     </div>
