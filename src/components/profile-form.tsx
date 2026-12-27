@@ -1,134 +1,81 @@
 "use client";
 
-import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { PhotoPicker } from "@/components/photo-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { updateProfile } from "@/lib/actions";
+import { UsernameField } from "@/components/username-field";
+import { toast } from "@/lib/toast";
+import { useProfileSave } from "@/lib/use-profile-save";
 import { Profile } from "@/types";
-
-type Problem = { field?: string | null; error: string };
 
 export function ProfileForm({ profile }: { profile: Profile }) {
   const router = useRouter();
-  const [problem, setProblem] = useState<Problem | null>(null);
-  const [saved, setSaved] = useState(false);
-  const [pending, startTransition] = useTransition();
-
-  const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const form = e.currentTarget;
-    const values = new FormData(form);
-    setProblem(null);
-    setSaved(false);
-    startTransition(async () => {
-      const res = await updateProfile(values).catch(() => ({
-        field: null,
-        error: "Chorus couldn't be reached.",
-      }));
-      if ("error" in res && res.error) {
-        setProblem(res as Problem);
-        const field = form.elements.namedItem(res.field ?? "");
-        if (field instanceof HTMLElement) field.focus();
-        return;
-      }
-      setSaved(true);
-      router.refresh();
+  const { setPhoto, pending, onSubmit, errorFor } = useProfileSave((values) => {
+    toast("Profile saved", {
+      label: "See your profile",
+      href: `/u/${values.get("username")}`,
     });
-  };
-
-  const props = (name: string, hint?: boolean) => ({
-    id: name,
-    name,
-    "aria-invalid": problem?.field === name,
-    "aria-describedby":
-      problem?.field === name
-        ? `${name}-error`
-        : hint
-          ? `${name}-hint`
-          : undefined,
+    router.refresh();
   });
-  const complaint = (name: string) =>
-    problem?.field === name && (
-      <p id={`${name}-error`} role="alert" className="mt-2 text-red">
-        {problem.error}
-      </p>
-    );
+
+  const note = (field: string, hint?: string) => (
+    <p
+      id={`${field}-note`}
+      role={errorFor(field) ? "alert" : undefined}
+      className={`mt-2 text-sm ${errorFor(field) ? "text-red" : "text-quiet"}`}
+    >
+      {errorFor(field) ?? hint}
+    </p>
+  );
 
   return (
-    <form
-      onSubmit={onSubmit}
-      onChange={() => setSaved(false)}
-      className="space-y-6"
-    >
+    <form onSubmit={onSubmit} className="space-y-6">
+      <PhotoPicker
+        current={profile.avatar_url}
+        name={profile.display_name || profile.username}
+        onPick={setPhoto}
+        error={errorFor("photo")}
+      />
       <div>
-        <Label htmlFor="username">Username</Label>
+        <label htmlFor="display_name" className="mb-2 block font-semibold">
+          Name
+        </label>
         <Input
-          {...props("username", true)}
-          required
-          autoCapitalize="none"
-          autoComplete="username"
-          defaultValue={profile.username}
-        />
-        {complaint("username") || (
-          <p id="username-hint" className="mt-2 text-sm text-quiet">
-            Your page is /u/{profile.username}. Changing this breaks old links
-            to it.
-          </p>
-        )}
-      </div>
-      <div>
-        <Label htmlFor="display_name">Display name</Label>
-        <Input
-          {...props("display_name")}
+          id="display_name"
+          name="display_name"
           maxLength={60}
           autoComplete="name"
           defaultValue={profile.display_name ?? ""}
+          aria-invalid={Boolean(errorFor("display_name"))}
+          aria-describedby="display_name-note"
         />
-        {complaint("display_name")}
+        {note("display_name")}
       </div>
+      <UsernameField current={profile.username} error={errorFor("username")} />
       <div>
-        <Label htmlFor="bio">Bio</Label>
+        <label htmlFor="bio" className="mb-2 block font-semibold">
+          Bio
+        </label>
         <Textarea
-          {...props("bio", true)}
+          id="bio"
+          name="bio"
           maxLength={300}
           defaultValue={profile.bio ?? ""}
+          aria-invalid={Boolean(errorFor("bio"))}
+          aria-describedby="bio-note"
         />
-        {complaint("bio") || (
-          <p id="bio-hint" className="mt-2 text-sm text-quiet">
-            Up to 300 characters.
-          </p>
-        )}
+        {note("bio", "Up to 300 characters.")}
       </div>
-      <div>
-        <Label htmlFor="avatar_url">Picture address</Label>
-        <Input
-          {...props("avatar_url", true)}
-          type="url"
-          defaultValue={profile.avatar_url ?? ""}
-        />
-        <p id="avatar_url-hint" className="mt-2 text-sm text-quiet">
-          A link to an image that is already online, starting with https://
-        </p>
-      </div>
-      {problem && !problem.field && (
+      {errorFor("form") && (
         <p role="alert" className="text-red">
-          Your profile didn&apos;t save. {problem.error}
+          Your profile didn&apos;t save. {errorFor("form")}
         </p>
       )}
-      <div className="flex items-center gap-4">
-        <Button type="submit" variant="primary" disabled={pending}>
-          {pending ? "Saving" : "Save profile"}
-        </Button>
-        <p role="status" className="font-semibold">
-          {saved && "Profile saved"}
-        </p>
-      </div>
+      <Button type="submit" variant="primary" aria-disabled={pending}>
+        {pending ? "Saving" : "Save profile"}
+      </Button>
     </form>
   );
 }
-
-const Label = (props: React.ComponentProps<"label">) => (
-  <label {...props} className="mb-2 block font-semibold" />
-);

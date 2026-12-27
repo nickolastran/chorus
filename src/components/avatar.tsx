@@ -1,11 +1,10 @@
 import { cn } from "@/lib/utils";
 
-/** Falls back to an initial when a profile has no picture, which is the
- *  common case since Chorus has no upload flow yet.
+/** Falls back to an initial when a profile has no picture.
  *
- *  Deliberately a plain <img>: avatar_url is an arbitrary user-supplied URL,
- *  and routing those through next/image would point the optimizer at any host
- *  a user names. At avatar sizes there is nothing to optimise anyway. */
+ *  Deliberately a plain <img>: older profiles can point avatar_url at any
+ *  host, and routing those through next/image would send the optimizer there.
+ *  Uploads are already shrunk, so there is nothing to optimise anyway. */
 export function Avatar({
   url,
   name,

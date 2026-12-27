@@ -206,12 +206,32 @@ class Query implements PromiseLike<{
   }
 }
 
+const pictures = new Map<string, string>();
+
 export function fixtureClient(jar: Awaited<ReturnType<typeof cookies>>) {
   const id = jar.get(FIXTURE_USER_COOKIE)?.value;
   const user = db.profiles.some((p) => p.id === id) ? { id: id! } : null;
   const failing = jar.get(FIXTURE_FAIL_COOKIE)?.value === "1";
   return {
     from: (table: string) => new Query(table, failing),
+    storage: {
+      from: () => ({
+        upload: async (path: string, file: File) => {
+          if (failing) return { error: { message: "Fixture failure" } };
+          const data = Buffer.from(await file.arrayBuffer()).toString("base64");
+          // The "#" swallows the "?v=" the app adds to beat caches.
+          pictures.set(path, `data:${file.type};base64,${data}#`);
+          return { error: null };
+        },
+        remove: async (paths: string[]) => {
+          paths.forEach((path) => pictures.delete(path));
+          return { error: null };
+        },
+        getPublicUrl: (path: string) => ({
+          data: { publicUrl: pictures.get(path) ?? "" },
+        }),
+      }),
+    },
     auth: {
       getUser: async () => ({ data: { user }, error: null }),
       signOut: async () => {
